@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardPool, cardOf } from '../game/src/cards.js';
 import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn } from '../game/src/enemies.js';
-import { buildMap, nextRooms } from '../game/src/map.js';
+import { buildMap, nextRooms, routes } from '../game/src/map.js';
 import { RELICS, FORGE, EVENTS, modifiers } from '../game/src/relics.js';
 import * as C from '../game/src/combat.js';
 import { checkpoint } from '../game/src/main.js';
@@ -184,4 +184,70 @@ test('archive checkpoints are deterministic, playable and accurately scored', ()
   conserved(checkpoint('combat', 20261212));
   const s = checkpoint('summary', 20261212);
   assert.equal(s.ledger.score, 2840); assert.equal(s.ledger.grade, 'S');
+});
+
+test('aligned card power equals actual hits, guard, burn and draw for every card variant', () => {
+  for (const spec of cardPool()) for (const plus of [false, true]) for (const lit of [false, true]) {
+    const s = arena();
+    s.energy = 8; s.focus = 2; s.relics.push('sun-heart','moon-thread','tidal-pearl','ember-quill','sea-clock');
+    s.enemies[0].frail = 1;
+    const ref = s.hand[0]; ref.id = spec.id; ref.plus = plus;
+    if (lit) { s.bearing = 0; C.slotToken(s, spec.ring, spec.id).spent = true; s.bearing = 5; }
+    const c = cardOf(ref), p = C.cardPower(s,c), hp = s.enemies[0].hp, before = s.draw.length;
+    assert.equal(p.lit,lit); assert.ok(C.playCard(s,0));
+    assert.equal(s.block, p.block, c.name); assert.equal(s.enemies[0].burn,p.burn);
+    assert.equal(hp - s.enemies[0].hp, p.hit * (c.hits || 1), c.name);
+    assert.equal(before - s.draw.length, p.draw, c.name);
+    conserved(s);
+  }
+});
+
+test('forecast is pure and follows Jam, frailty, lethal burns, Ward, healing and killed intents', () => {
+  for (const jam of [0,1]) for (const burn of [0,3,100]) for (const count of [0,2,3]) {
+    const s = arena(); s.jam = jam; s.burn = burn; s.block = 5; s.ward = 2; s.frail = 2;
+    s.relics.push('clockwork-root'); s.enemies = ['copper-moth','gear-corsair','dial-sentinel'].map(id => makeEnemy(id));
+    s.enemies[1].burn = 50;
+    for (let i=0;i<count;i++) C.slotToken(s,i,'strike');
+    const before = structuredClone(s), prediction = C.forecast(s);
+    assert.deepEqual(s,before); assert.ok(C.endTurn(s));
+    assert.equal(prediction.loss,s.stats.damageTaken-before.stats.damageTaken);
+    assert.equal(prediction.combo?.multiplier, jam || !count ? undefined : count === 2 ? 1.5 : 2.5);
+    assert.equal(prediction.combo?.damage, jam || !count ? undefined : count === 2 ? 22 : 34);
+  }
+});
+
+test('manual dials charge one energy, move only selected rings and cannot replay a chain', () => {
+  const s = arena();
+  for (let i=0;i<3;i++) C.slotToken(s,i,'strike');
+  assert.equal(C.turnDial(s,4),false); assert.equal(s.energy,3);
+  assert.ok(C.turnDial(s,0)); assert.deepEqual(s.rings.map(r=>r[0].slot),[0,5,5]);
+  assert.ok(C.turnDial(s,2)); assert.equal(s.stats.syzygies,1);
+  const fx = s.fx.find(f=>f.kind==='syzygy'); assert.deepEqual(fx.orbits,[0,2]); assert.equal(fx.strikes[0].dealt,22);
+  s.jam = 1; assert.ok(C.turnDial(s,3)); assert.equal(s.jam,0); assert.equal(s.energy,0);
+  assert.equal(C.turnDial(s,1),false); assert.deepEqual(s.rings.map(r=>r[0].slot),[0,5,0]);
+  C.rotateRings(s,6); assert.equal(s.stats.syzygies,1);
+  s.phase = 'map'; s.energy = 3; assert.equal(C.turnDial(s,0),false);
+});
+
+test('reward etch respects displayed UID, fallback and stale selection atomically', () => {
+  for (const fallback of [false,true]) {
+    const s = checkpoint('draft',20261212);
+    if (fallback) for (const c of s.deck) if (c.id === 'strike') c.plus = true;
+    const pick = C.rewardTarget(s), before = structuredClone(s);
+    assert.equal(pick.id,fallback ? 'solar-flare' : 'strike');
+    assert.equal(C.buyUpgrade(s,'star-etch',9999999),false); assert.deepEqual(s,before);
+    assert.ok(C.buyUpgrade(s,'star-etch',pick.uid));
+    assert.deepEqual(s.deck.filter((c,i)=>c.plus!==before.deck[i].plus).map(c=>c.uid),[pick.uid]);
+    assert.equal(s.gold,before.gold-35); assert.equal(C.buyUpgrade(s,'star-etch'),false);
+  }
+});
+
+test('road ahead is read-only during combat and follows seeded edges all the way to the crown', () => {
+  const s = checkpoint('combat',20261212);
+  for (const act of s.map) for (const row of act) for (const n of row) {
+    Object.assign(s,{act:n.act,floor:n.floor,lane:n.lane});
+    assert.deepEqual(routes(s).map(v=>v.id).sort(),[...n.next].sort());
+    assert.deepEqual(nextRooms(s),[]); assert.equal(C.enterRoom(s,n.next[0]),false);
+  }
+  s.roomType = 'elite'; s.floor = 10; C.startCombat(s); assert.equal(s.enemies.length,3);
 });

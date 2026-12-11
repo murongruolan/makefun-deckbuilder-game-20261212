@@ -13,27 +13,35 @@ Run `node serve.ts`, then open `http://127.0.0.1:8080` in a desktop browser. No 
 
 - **Space:** embark or begin another expedition.
 - **Click / 1–9:** play a card. Click an enemy to choose its target.
-- **E:** end turn. Discard your hand, rotate, resolve Syzygy, resolve telegraphed intents, then draw.
+- **Q / W / A / S:** spend one energy to tick Zenith, Eclipse, Tide or all three clockwise. The four brass dial buttons do the same thing.
+- **E:** end turn. Discard your hand, rotate all rings for free, resolve Syzygy, resolve telegraphed intents, then draw. The **TAKE** panel forecasts actual HP damage before healing, not the sum of the attack labels.
 - **Sockets 1–6:** choose the insertion bearing. Socket 6 reaches the meridian on the next clockwise tick.
-- **M:** inspect the branching star chart during combat. **?** opens all 72 cards. **Escape** closes an overlay.
+- **M** or **Road Ahead:** inspect the branching star chart during combat. The mini-chart shows up to three reachable layers. The full chart shows the run ledger and next-room risk and rewards. You choose the next room only after leaving the current one.
+- **D:** toggle your deck. **?** opens all 72 cards. **Escape** closes an overlay.
 - Deck, draw, discard and relic badges open inspectable collections. Sound can be toggled.
 - Your expedition saves after actions and can be resumed at the opening screen. Storage failure does not prevent play.
 
 ## The three orbits
 
-| Orbit | Immediate card effect | Spatial strategy |
-| --- | --- | --- |
-| ZENITH | Double printed base damage, plus Solar Burn | Queue a strike on the inner orbit |
-| ECLIPSE | Damage and negative statuses chain to every living enemy | Stack a second orbit for a two-ring chain |
-| TIDE | +2 block; first Tide each turn draws one extra card | Complete a three-ring alignment while defending |
+The hand shows effective values **before** you play. A gold ring label means the orbit already has a gem on the meridian; the gold number includes its active modifier. Damage is shown per hit against the selected target, before the enemy spends block. A blue dome appears around the astronomer while block remains.
 
-A pair deals 16 base damage to all and grants 8 Ward / 1 draw. A triple deals 28 base damage to all and grants 18 Ward / 2 draw. The starting **Brass Sextant** adds 6 damage: **34 ALL** from a triple. Aligned tokens discharge once and remain as spent visual markers until replaced. Shift cards can rotate forward or backward; Jam consumes a shift. The meridian is a fixed world-space line, not a cosmetic animation.
+| Orbit | Immediate card effect | Extra while on the meridian |
+| --- | --- | --- |
+| ZENITH | Double base damage, plus Solar Burn | Double the strike again (Solar Flare: 14 to 28) |
+| ECLIPSE | Damage and negative statuses chain to every living enemy | +2 damage per hit |
+| TIDE | +2 block; first Tide each turn draws one extra card | +4 more block |
+
+A fresh pair deals 16 base damage to all (10 × 1.5 + 1 link) and grants 8 Ward / 1 draw. A fresh triple deals 28 base damage to all (10 × 2.5 + 3 links) and grants 18 Ward / 2 draw. The starting **Brass Sextant** adds 6 damage: **34 ALL** from a triple. A spent gem still powers its orbit while on gold, but cannot set off a second chain. Shift cards can rotate forward or backward; Jam consumes a shift. The formula rail says **READY** only when ending the turn will trigger a chain.
+
+Try this on a fresh board: leave the socket at 6 and play one card of each ring without shifting. Check the rail and damage forecast, then press **E**. The tokens rotate into the meridian, strike before enemy attacks, and contribute Ward to that same turn's defense.
 
 **Burn** ticks before enemy intent and decays by one. **Ward** persists and absorbs damage after block. **Frail** increases incoming damage by 25%. **Focus** raises card damage. **Flux** adds two damage per stack to the next Syzygy and is consumed. Enemy attacks and multi-hits are telegraphed; defense intents add strength, Hex adds Burn/Frail, and Ring Jam interrupts rotation.
 
 ## Expedition
 
 Three seeded, branching 15-floor acts lead to **Chrono Seraph (160 HP)**, **Eclipse Leviathan (220 HP)** and **Zenith Archon (300 HP)**. Only connected next rooms can be entered. Combat/elite victories award gold, one of three cards, and a relic. Star Forges offer 16 one-time run upgrades, including chosen-card forging; Observatory Merchants sell cards, relics, healing and removal. Twelve authored two-choice events reshape the run. Defeat and final victory have distinct ledgers and restart flows.
+
+From floor seven onward, elite rooms field three constructs. **+Forge Preview** compares the printed base and forged stats without spending gold. Drafting grants the named version, not a free upgrade. The reward screen's separate **Star Etch** offer targets the exact deck card shown, preferring an unmodified Strike. The final ledger groups your cards by archetype, marks forged cards with a plus, and shows relics and defeated bosses.
 
 Content is authored as 72 individual effect vectors across four 18-card archetypes, each with a stronger `+` version; 18 ordinary constructs plus 3 bosses; 28 individually functional relics; and 16 forge upgrades. No copyrighted game setting, character or borrowed commercial game identity is used.
 
@@ -43,7 +51,7 @@ Exactly eleven non-vendor files live under `game/`: HTML, nine domain ES modules
 
 ## Verification and screenshot archives
 
-`node --test tests/engine.test.mjs` covers content, both variants of every card, pile conservation, rotation/alignment, all intents, relics, upgrades, events, map topology, victory/defeat and storage.
+`node --test tests/engine.test.mjs` covers content, both variants of every card, live power and damage previews, pile conservation, manual rotation/alignment, all intents, relics, upgrade target identity, events, map topology, victory/defeat and storage.
 
 `shots.json` lists four deterministic browser-rendered archive checkpoints. `?shot=combat|map|draft|summary&seed=20261212` loads a playable checkpoint without replacing your save; `forge` and `shop` are additional QA checkpoints. These are explicit authored review fixtures, **not evidence of a human-earned run**. They share the production engine, models, cards, actions and UI. The summary fixture's 2,840 score is calculated by the ordinary scoring formula, not drawn into a screenshot. Normal play starts from a clean 15-card expedition, without fixture rewards.
 

@@ -1,4 +1,4 @@
-export function playSfx(k) {
+export function ringChime(k) {
   if (!enabled) return;
   try {
     context ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)();
@@ -24,6 +24,6 @@ let enabled = true;
 
 export function toggleAudio() {
   enabled = !enabled;
-  if (enabled) playSfx('card');
+  if (enabled) ringChime('card');
   return enabled;
 }

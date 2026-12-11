@@ -8,6 +8,7 @@ export function playCard(s,i){
   const ref = s.hand[i];
   const c = cardOf(ref);
   const m = modifiers(s);
+  const power = cardPower(s, c);
   const cost = cardCost(s, c);
   if (s.energy < cost) { notice(s, 'Not enough energy', 'deny'); return false; }
   const target = s.enemies[s.target]?.hp > 0 ? s.enemies[s.target] : s.enemies.find(e => e.hp > 0);
@@ -17,16 +18,19 @@ export function playCard(s,i){
   (c.exhaust ? s.exhaust : s.discard).push(ref);
   s.cardsPlayed++;
   s.stats.cardsPlayed++;
-  slotToken(s, c.ring, c.id);
+  const origin = slotToken(s, c.ring, c.id);
   const victims = c.ring === 1 || c.all ? s.enemies.filter(e => e.hp > 0) : [target];
+  const strikes = [];
   for (const e of victims) {
+    let dealt = 0;
     for (let hit = 0; hit < (c.hits || 1); hit++) {
-      if (c.damage) damageEnemy(e, (c.damage + s.focus + (m.damage || 0) + (c.ring === 0 ? m.solar || 0 : c.ring === 1 ? m.chain || 0 : 0)) * (c.ring === 0 ? 2 : 1));
+      if (c.damage) dealt += damageEnemy(e, power.damage);
     }
-    if (c.burn || c.ring === 0) e.burn += (c.burn || 0) + (c.ring === 0 ? 1 : 0) + (m.burn || 0);
+    if (dealt || power.burn || c.frail) strikes.push({ index: s.enemies.indexOf(e), dealt, burn: power.burn, ring: c.ring, slot: origin.slot });
+    e.burn += power.burn;
     if (c.frail) e.frail += c.frail + (m.frail || 0);
   }
-  const block = (c.block || 0) + (c.ring === 2 ? 2 + (m.tide || 0) : 0) + (c.block ? m.block || 0 : 0);
+  const block = power.block;
   s.block += block;
   s.ward += c.ward || 0;
   s.focus += c.focus || 0;
@@ -38,7 +42,7 @@ export function playCard(s,i){
     const count = Math.min(c.recover, 10 + (m.handLimit || 0) - s.hand.length, s.discard.length);
     s.hand.push(...s.discard.splice(s.discard.length - count, count));
   }
-  drawCards(s, (c.draw || 0) + (c.ring === 2 && !s.tideDraw ? 1 : 0));
+  drawCards(s, power.draw);
   if (c.ring === 2) s.tideDraw = true;
   if (c.seed) for (let ring = 0; ring < 3; ring++) slotToken(s, ring, c.id);
   if (c.align) {
@@ -49,13 +53,37 @@ export function playCard(s,i){
       if (occupied) occupied.slot = token.slot;
       token.slot = 0;
     }
-    resolveSyzygy(s);
   }
-  notice(s, block ? `BLOCK +${block}` : c.damage ? `${c.name.toUpperCase()} -${c.damage * (c.ring === 0 ? 2 : 1)}` : c.name.toUpperCase(), block ? 'shield' : 'card');
+  notice(s, block ? `+${block} BLOCK` : c.name.toUpperCase(), block ? 'shield' : 'card', { strikes });
   resolveSyzygy(s);
   if (c.rotate) rotateRings(s, c.rotate);
   checkOutcome(s);
   return true;
+}
+
+// A discharged gem still powers its orbit here, but cannot fire a second chain.
+export function cardPower(s, c) {
+  const m = modifiers(s);
+  const lit = s.rings[c.ring].some(t => t.slot === 0);
+  const solar = c.ring === 0, lunar = c.ring === 1, tidal = c.ring === 2;
+  const bonus = solar ? m.solar || 0 : lunar ? (m.chain || 0) + (lit ? 2 : 0) : 0;
+  const damage = c.damage ? (c.damage + s.focus + (m.damage || 0) + bonus) * (solar ? lit ? 4 : 2 : 1) : 0;
+  const block = (c.block || 0) + (tidal ? (lit ? 6 : 2) + (m.tide || 0) : 0) + (c.block ? m.block || 0 : 0);
+  const burn = c.burn || solar ? (c.burn || 0) + Number(solar) + (m.burn || 0) : 0;
+  const draw = (c.draw || 0) + Number(tidal && !s.tideDraw);
+  const target = s.enemies[s.target]?.hp > 0 ? s.enemies[s.target] : s.enemies.find(e => e.hp > 0);
+  return { lit, damage, block, burn, draw, hit: hitPower(target, damage) };
+}
+
+function hitPower(e, damage) {
+  return Math.round(damage * (e?.frail > 0 ? 1.25 : 1));
+}
+
+export function forecast(s) {
+  const next = structuredClone(s);
+  endTurn(next);
+  return { loss: next.stats.damageTaken - s.stats.damageTaken,
+    combo: next.fx.find(f => f.id > s.revision && f.kind === 'syzygy') };
 }
 
 export function createRun(seed = 20261212) {
@@ -104,6 +132,7 @@ export function startCombat(s, ids) {
   const pool = enemyPool().slice((s.act - 1) * 6, s.act * 6);
   const index = Math.floor(random(s) * pool.length);
   const choices = ids || (s.roomType === 'boss' ? [bossPool()[s.act - 1].id] : [pool[index].id, ...(s.floor > 3 ? [pool[(index + 2) % pool.length].id] : [])]);
+  if (!ids && s.roomType === 'elite' && s.floor >= 7) choices.push(pool[(index + 4) % pool.length].id);
   s.enemies = choices.map(id => makeEnemy(id, s.act, s.roomType === 'elite'));
   s.phase = 'combat'; s.target = 0; s.turn = 1; s.cardsPlayed = 0; s.tideDraw = false;
   s.block = Math.max(0, (m.startBlock || 0) - (s.relics.includes('hollow-sun') ? 1 : 0));
@@ -121,13 +150,23 @@ export function slotToken(s, ring, id) {
   for (let n = 0; n < 6 && tokens.some(t => t.slot === slot); n++) slot = (slot + 1) % 6;
   if (tokens.length >= 6) tokens.splice(tokens.findIndex(t => t.slot === slot), 1);
   tokens.push({ id, slot, uid: ++s.uid, spent: false });
+  return tokens.at(-1);
 }
 
-export function rotateRings(s, steps = 1) {
+export function turnDial(s, ring) {
+  if (s.phase !== 'combat' || ![0, 1, 2, 3].includes(ring) || s.energy < 1) return false;
+  s.energy--;
+  rotateRings(s, 1, ring);
+  checkOutcome(s);
+  return true;
+}
+
+export function rotateRings(s, steps = 1, ring = 3) {
   if (s.jam > 0) { s.jam--; notice(s, 'RING JAM ABSORBED THE SHIFT', 'gear'); return false; }
   for (let n = 0; n < Math.abs(steps); n++) {
     const dir = Math.sign(steps);
     for (let r = 0; r < 3; r++) {
+      if (ring !== 3 && r !== ring) continue;
       s.angles[r] += dir * Math.PI / 3;
       for (const t of s.rings[r]) t.slot = (t.slot + dir + 6) % 6;
     }
@@ -138,28 +177,31 @@ export function rotateRings(s, steps = 1) {
 }
 
 export function resolveSyzygy(s) {
-  const aligned = s.rings.map(ring => ring.find(t => t.slot === 0 && !t.spent)).filter(Boolean);
+  const aligned = s.rings.flatMap((ring, r) => ring.filter(t => t.slot === 0 && !t.spent).map(token => ({ token, r })));
   if (aligned.length < 2) return false;
   const m = modifiers(s);
   const triple = aligned.length === 3;
-  const damage = (triple ? 28 : 16) + (m.combo || 0) + s.flux * 2;
+  const multiplier = triple ? 2.5 : 1.5;
+  const links = aligned.length * (aligned.length - 1) / 2;
+  const damage = 10 * multiplier + links + (m.combo || 0) + s.flux * 2;
   const ward = (triple ? 18 : 8) + (m.comboWard || 0);
   const draw = (triple ? 2 : 1) + (m.comboDraw || 0);
-  for (const e of s.enemies) if (e.hp > 0) damageEnemy(e, damage);
-  aligned.forEach(t => { t.spent = true; });
+  const strikes = s.enemies.flatMap((e, index) => e.hp > 0 ? [{ index, dealt: damageEnemy(e, damage), ring: aligned[index % aligned.length].r, slot: 0 }] : []);
+  aligned.forEach(({ token }) => { token.spent = true; });
   s.ward += ward; s.focus += m.comboFocus || 0; s.flux = 0;
   drawCards(s, draw);
   s.stats.syzygies++;
-  notice(s, `SYZYGY CHAIN -${damage} ALL!`, 'syzygy', { ward, draw, triple });
+  notice(s, `SYZYGY CHAIN -${damage} ALL!`, 'syzygy', { ward, draw, triple, multiplier, damage, strikes, orbits: aligned.map(a => a.r) });
   return true;
 }
 
 function damageEnemy(e, amount) {
-  if (e.hp <= 0) return;
-  const total = Math.round(amount * (e.frail > 0 ? 1.25 : 1));
+  if (e.hp <= 0) return 0;
+  const total = hitPower(e, amount);
   const blocked = Math.min(e.block, total);
   e.block -= blocked;
   e.hp = Math.max(0, e.hp - total + blocked);
+  return total;
 }
 
 export function endTurn(s) {
@@ -187,7 +229,10 @@ export function endTurn(s) {
 export function checkOutcome(s) {
   if (s.phase !== 'combat') return false;
   if (s.hp <= 0) { finishRun(s, false); return true; }
-  if (s.enemies.some(e => e.hp > 0)) return false;
+  if (s.enemies.some(e => e.hp > 0)) {
+    if (!s.enemies[s.target]?.hp) s.target = s.enemies.findIndex(e => e.hp > 0);
+    return false;
+  }
   const m = modifiers(s);
   s.stats.kills += s.enemies.length;
   if (s.roomType === 'boss') s.stats.bosses++;
@@ -240,11 +285,17 @@ export function forgeCard(s, uid) {
   return true;
 }
 
+export function rewardTarget(s) {
+  return s.deck.find(c => c.id === 'strike' && !c.plus) || s.deck.find(c => !c.plus);
+}
+
 export function buyUpgrade(s, id, uid) {
   if (!['forge', 'reward'].includes(s.phase)) return false;
   const u = FORGE.find(u => u.id === id);
   if (!u || s.upgrades.includes(id) || s.gold < u.cost) return false;
   if (u.key === 'card') {
+    if (uid === undefined && s.phase === 'reward') uid = rewardTarget(s)?.uid;
+    if (uid !== undefined && !s.deck.some(c => c.uid === uid && !c.plus)) return false;
     const candidates = s.deck.filter(c => !c.plus).sort((a, b) => (b.uid === uid) - (a.uid === uid));
     if (candidates.length < u.value) return false;
     candidates.slice(0, u.value).forEach(c => forgeCard(s, c.uid));

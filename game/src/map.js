@@ -1,4 +1,4 @@
-export function buildMap(sd) {
+export function starMap(sd) {
   let seed = (Number(sd) >>> 0) || 1;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   return Array.from({ length: 3 }, (_, a) => Array.from({ length: 15 }, (_, f) => {
@@ -13,12 +13,19 @@ export function buildMap(sd) {
   }));
 }
 
+export { starMap as buildMap };
+
 export function nextRooms(s) {
   if (s.phase !== 'map' || s.floor >= 15) return [];
+  return routes(s);
+}
+
+export function routes(s) {
+  if (s.floor >= 15) return [];
   const row = s.map[s.act - 1][s.floor];
   if (s.floor === 0) return row;
   const current = s.map[s.act - 1][s.floor - 1].find(n => n.lane === s.lane);
-  return row.filter(n => current.next.includes(n.id));
+  return row.filter(n => current?.next.includes(n.id));
 }
 
 export const ROOM_NAMES = { combat: 'COMBAT', elite: 'ELITE', forge: 'STAR FORGE', merchant: 'MERCHANT', event: 'ASTRAL EVENT', boss: 'ACT BOSS' };

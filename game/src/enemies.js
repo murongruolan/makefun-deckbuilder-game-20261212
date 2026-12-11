@@ -1,4 +1,4 @@
-export function enemyTurn(s) {
+export function foeIntents(s){
   for (const e of s.enemies) {
     if (e.hp <= 0) continue;
     e.hp -= Math.min(e.hp, e.burn || 0);
@@ -30,6 +30,7 @@ export function enemyTurn(s) {
   }
 }
 
+export { foeIntents as enemyTurn };
 const A = value => ({ kind: 'attack', value });
 const M = (value, hits) => ({ kind: 'multi', value, hits });
 const B = value => ({ kind: 'block', value });
@@ -79,5 +80,5 @@ export function makeEnemy(id, act = 1, elite = false) {
 export function intentOf(e) {
   const p = e.pattern[e.step % e.pattern.length];
   const n = p.value + (['attack', 'multi'].includes(p.kind) ? e.strength : 0);
-  return { ...p, label: { attack: `ATTACK ${n}`, multi: `MULTI ${n}x${p.hits}`, block: `BLOCK ${n} + BUFF`, hex: `HEX ${n} + FRAIL`, jam: `RING JAM ${n}` }[p.kind] };
+  return { ...p, label: { attack: `ATK ${n}`, multi: `ATK ${n} × ${p.hits}`, block: `SHIELD ${n} + BUFF`, hex: `HEX ${n} + FRAIL`, jam: `RING JAM ${n}` }[p.kind] };
 }

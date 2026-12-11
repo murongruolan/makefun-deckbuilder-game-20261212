@@ -1,6 +1,7 @@
-export function cardPool() {
+export function orbitCards() {
   return CARDS.map(c => ({ ...c }));
 }
+export { orbitCards as cardPool };
 
 // Authored effect vectors: no runtime content generation or external assets.
 const SOLAR = [

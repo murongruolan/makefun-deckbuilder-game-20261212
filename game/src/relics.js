@@ -1,6 +1,6 @@
 import { cardPool } from './cards.js';
 
-export function forgeMenu(s) {
+export function starForge(s) {
   return FORGE.map(u => ({ ...u, owned: s.upgrades.includes(u.id), affordable: s.gold >= u.cost }));
 }
 

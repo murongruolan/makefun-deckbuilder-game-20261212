@@ -1,25 +1,33 @@
 import { cardPool, cardOf, cardText, RINGS } from './cards.js';
 import { intentOf, bossPool } from './enemies.js';
-import { nextRooms, ROOM_NAMES, ACT_NAMES } from './map.js';
-import { RELICS, FORGE, EVENTS, forgeMenu, shopStock } from './relics.js';
-import { cardCost } from './combat.js';
+import { routes, ROOM_NAMES, ACT_NAMES } from './map.js';
+import { RELICS, EVENTS, starForge as forgeMenu, shopStock } from './relics.js';
+import { cardCost, cardPower, forecast, rewardTarget } from './combat.js';
 
-export function renderUi(s) {
+export function syzygyHUD(s) {
   const focused = document.activeElement?.dataset?.focus;
+  if (overlay && !root.querySelector('.collection-backdrop')) returnFocus = focused;
   const phase = s.phase;
-  root.innerHTML = `${header(s)}${phase === 'intro' ? intro(s) : phase === 'combat' ? combat(s) : phase === 'map' ? mapView(s) : ['won', 'lost'].includes(phase) ? ledger(s) : roomModal(s)}${overlay ? collection(s) : ''}<div class="toast-stack" aria-live="polite"></div>`;
+  if (phase !== 'map' && overlay !== 'map') shownAct = 0;
+  if (phase !== 'reward') previewPlus = true;
+  root.innerHTML = `${header(s)}${phase === 'intro' ? intro(s) : phase === 'combat' ? combat(s) : phase === 'map' ? mapView(s) : ['won', 'lost'].includes(phase) ? ledger(s) : roomModal(s)}${overlay ? collection(s) : ''}`;
   if (overlay) {
     for (const child of root.children) if (!child.classList.contains('collection-backdrop')) child.inert = true;
     root.querySelector('.collection-backdrop button')?.focus({ preventScroll: true });
+  } else {
+    const key = returnFocus || focused;
+    if (key) root.querySelector(`[data-focus="${key}"]`)?.focus({ preventScroll: true });
+    returnFocus = null;
   }
-  if (focused) root.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
 }
 
 let root;
 let dispatch;
 let overlay = '';
+let returnFocus;
 let shownAct = 0;
 let muted = false;
+let previewPlus = true;
 
 export function bindUi(handler) {
   root = document.getElementById('app'); dispatch = handler;
@@ -28,6 +36,7 @@ export function bindUi(handler) {
     if (!b || b.disabled) return;
     const { action, value } = b.dataset;
     if (action === 'collection') { overlay = value; dispatch('redraw'); }
+    else if (action === 'preview') { previewPlus = !previewPlus; dispatch('redraw'); }
     else if (action === 'close') { overlay = ''; dispatch('redraw'); }
     else if (action === 'map-act') { shownAct = Number(value); dispatch('redraw'); }
     else if (action === 'sound') { muted = !muted; dispatch('sound'); }
@@ -56,7 +65,7 @@ function header(s) {
     <div class="run-stat hp-stat"><small>VITALITY</small><strong>HP ${s.hp}<span>/${s.maxHp}</span></strong><i style="--fill:${s.hp / s.maxHp * 100}%"></i></div>
     <div class="run-stat gold-stat"><small>TREASURY</small><strong>${s.gold} <span>GOLD</span></strong></div>
     ${button('collection', `<strong>${s.relics.length}</strong> RELICS`, 'relics', 'relic-button')}
-    ${button('collection', 'DECK', 'deck', 'small-button')}${button('sound', muted ? 'SOUND OFF' : 'SOUND ON', '', 'small-button')}
+    ${button('collection', `DECK ${s.deck.length} [D]`, 'deck', 'small-button')}${button('sound', muted ? 'SOUND OFF' : 'SOUND ON', '', 'small-button')}
     </header><div class="breadth"><span>72 CARDS</span><b>·</b><span>3 ORBIT RINGS</span><b>·</b><span>28 RELICS</span><b>·</b><span>18 ENEMIES</span><b>·</b><span>16 UPGRADES</span><em>OFFLINE · SEED ${s.seed}</em></div>`;
 }
 
@@ -71,57 +80,143 @@ function intro(s) {
 }
 
 function combat(s) {
-  return `<section class="combat-scene" aria-label="Combat"><div class="battle-caption"><div class="eyebrow">${s.roomType === 'boss' ? 'ACT BOSS / ' : 'ENCOUNTER / '}${ACT_NAMES[s.act - 1].toUpperCase()}</div><h2>The Golden<br><span>Meridian</span></h2><p>TURN ${s.turn} <span>·</span> YOUR MOVE</p></div>
+  const { loss, combo } = s.enemies.some(e => e.hp > 0) ? forecast(s) : { loss: 0 };
+  const flags = ['focus','flux','frail','burn','jam'].filter(k => s[k]).map(k => `${k.toUpperCase()} ${s[k]}`);
+  const lit = s.rings.map(r => r.some(t => !t.slot));
+  const sockets = s.rings.map(r => r.filter(t => !t.spent).length);
+  const rule = ['×2 DMG', 'ALL +2', '+4 BLK'];
+  const ready = combo ? `SYZYGY ×${combo.multiplier} READY · ${combo.damage} ALL` : s.jam ? 'JAM · NEXT TICK LOST' : 'ALIGN 2+ FOR SYZYGY';
+  const pile = (key, count) => button('collection', `<i></i>${key.toUpperCase()} <b>${count}</b>`, key, 'pile-button');
+  return `<section class="combat-scene" aria-label="Combat"><div class="battle-caption">TURN ${s.turn} <span> / </span> ${s.roomType === 'boss' ? 'ACT BOSS' : 'YOUR MOVE'}</div>
     <div class="enemy-strip">${s.enemies.map((e, i) => enemyBadge(e, i, s)).join('')}</div>
-    <aside class="ring-legend">${RINGS.map((r, i) => `<div class="ring-key" style="--ring:${r.color}"><span class="ring-number">0${i + 1}</span><div><b>${r.name}</b><small>${r.rule}</small></div><span class="token-count">${s.rings[i].filter(t => !t.spent).length}</span></div>`).join('')}</aside>
-    <aside class="meridian-guide"><div class="eyebrow">PLANETARY SYZYGY</div><b>ALIGN 2 OR 3<br>ORBIT TOKENS</b><p>Chain damage. Solar Ward.<br>Bonus draw. One golden line.</p><div class="bearing"><small>INSERTION BEARING</small><div>${Array.from({ length: 6 }, (_, i) => button('bearing', String(i + 1), i, s.bearing === i ? 'active' : '')).join('')}</div><span>Socket ${s.bearing + 1} · ${s.bearing === 5 ? '1 tick to meridian' : (6 - s.bearing) % 6 + ' ticks to meridian'}</span></div></aside>
-    <div class="meridian-label">GOLDEN SYZYGY MERIDIAN</div><div class="ring-labels"><span>ZENITH 2x</span><span>ECLIPSE CHAIN</span><span>TIDE +SHIELD</span></div>
-    <div class="combat-message" id="combat-message"></div>
-    <div class="player-status"><b>${s.block} BLOCK</b><span>${s.ward} WARD</span>${s.focus ? `<span>FOCUS ${s.focus}</span>` : ''}${s.flux ? `<span>FLUX ${s.flux}</span>` : ''}${s.frail ? `<em>FRAIL ${s.frail}</em>` : ''}${s.burn ? `<em>BURN ${s.burn}</em>` : ''}${s.jam ? `<em>JAM ${s.jam}</em>` : ''}</div>
-    <div class="hand-zone"><div class="energy-column"><div class="energy-orb"><strong>${s.energy}<span>/${s.maxEnergy}</span></strong><small>ENERGY</small></div>${button('collection', `<b>${s.draw.length}</b> DRAW PILE`, 'draw', 'pile-button')}<small class="key-hint">CLICK A FOE TO AIM</small></div>
+    <div class="combat-message" id="combat-message"><b>Align the rings</b><span>Two or more tokens on gold</span></div>
+    <div class="player-status"><b>HP ${s.hp}/${s.maxHp}</b><strong>${s.block} BLK</strong><strong>${s.ward} WARD</strong>${flags.length ? `<small>${flags.join(' · ')}</small>` : ''}</div>
+    ${button('map-peek', `<span>ROAD AHEAD <kbd>M</kbd></span>${miniChart(s)}`, '', 'road')}
+    <aside class="dial"><b>ROTATE <span>1 ENERGY</span></b><div class="turn-keys">${['Zenith','Eclipse','Tide','All rings'].map((name,i) => button('rotate', `<kbd>${'QWAS'[i]}</kbd>${name}`,i,'',!s.energy)).join('')}</div>
+      <div class="bearing"><b>SOCKET <span>${(6-s.bearing)%6} TO GOLD</span></b><div>${Array.from({length:6},(_,i) => button('bearing', i+1, i, s.bearing === i ? 'active' : '')).join('')}</div></div></aside>
+    <div class="syzygy-rail"><b>MERIDIAN</b>${RINGS.map((r,i) => `<i>${i ? '+' : '›'}</i><span class="${lit[i] ? 'lit' : ''}" title="${sockets[i]} charged tokens · ${r.rule}">${r.name} ${rule[i]}</span>`).join('')}<i>→</i><strong id="formula">${ready}</strong></div>
+    <div class="hand-zone"><div class="energy-column"><div class="energy-orb"><strong>${s.energy}<span>/${s.maxEnergy}</span></strong><small>ENERGY</small></div>${pile('draw',s.draw.length)}</div>
     <div class="hand" style="--count:${Math.max(5, s.hand.length)}">${s.hand.map((c, i) => cardFace(c, i, s)).join('')}${s.hand.length === 0 ? '<div class="empty-hand">The sky is quiet.<br>End your turn to draw.</div>' : ''}</div>
-    <div class="turn-column">${button('end', 'END TURN <kbd>E</kbd>', '', 'primary end-turn')}${button('collection', `<b>${s.discard.length}</b> DISCARD`, 'discard', 'pile-button')}<span class="key-hint">ROTATE → RESOLVE → DRAW</span>${button('map-peek', 'VIEW STAR CHART', '', 'text-button')}</div></div>
-    <div class="bottom-help">1–9 PLAY CARD <span>·</span> CLICK ENEMY TO TARGET <span>·</span> E END TURN <span>·</span> M STAR CHART <span>·</span> ? CODEX</div></section>`;
+    <div class="turn-column"><div class="forecast ${loss ? 'danger' : ''}">TAKE ${loss} DMG<small>${s.block} BLK + ${s.ward} WARD</small></div>${button('end', 'END TURN <kbd>E</kbd>', '', 'primary end-turn')}${pile('discard',s.discard.length)}</div></div>
+    <div class="bottom-help">1–9 PLAY CARD　 /　 CLICK FOE TO AIM　 /　 M STAR CHART　 /　 D DECK　 /　 ? CODEX　 /　 ESC CLOSE</div></section>`;
 }
 
 function enemyBadge(e, i, s) {
   const p = intentOf(e);
-  return `<button class="enemy-badge ${s.target === i ? 'targeted' : ''} ${e.hp <= 0 ? 'defeated' : ''}" data-action="target" data-value="${i}" aria-label="Target ${e.name}, ${e.hp} health, intent ${p.label}"><span class="intent ${p.kind}">${e.hp <= 0 ? 'DEFEATED' : p.label}</span><b class="enemy-name">${e.name}</b><div class="enemy-health"><i style="width:${e.hp / e.maxHp * 100}%"></i><strong>${e.hp} / ${e.maxHp} HP${e.block ? ' · ' + e.block + ' BLK' : ''}</strong></div>${e.burn || e.frail ? `<span class="enemy-status">${e.burn ? 'BURN ' + e.burn : ''} ${e.frail ? 'FRAIL ' + e.frail : ''}</span>` : ''}</button>`;
+  const status = [e.burn && `BURN ${e.burn}`,e.frail && `FRAIL ${e.frail}`].filter(Boolean).join('<br>');
+  return `<button class="enemy-badge ${s.target === i ? 'targeted' : ''}" data-action="target" data-value="${i}" aria-pressed="${s.target === i}" ${!e.hp ? 'disabled' : ''}><span class="intent ${p.kind}">${!e.hp ? 'DEFEATED' : p.label}</span><b class="enemy-name">${e.name}${status ? `<em>${status}</em>` : ''}</b><span class="enemy-health"><i style="width:${e.hp/e.maxHp*100}%"></i><strong>${e.hp}/${e.maxHp} HP${e.block ? ' · '+e.block+' BLK' : ''}</strong></span><span class="impact"></span></button>`;
+}
+
+function engraving(c) {
+  const [sky, light, dark] = [['#c55322','#ffdc70','#681e19'],['#532a80','#e8baff','#1b153e'],['#167e99','#9bfff3','#083452'],['#224985','#ffe19b','#101e45']][c.type];
+  const rays = Array.from({length:32},(_,i) => `<path d="M100 12V${i%2 ? -4 : -64}" transform="rotate(${i*11.25} 100 43)"/>`).join('');
+  const mark = [
+    `<path d="M100 5L106 34 132 43 106 50 100 80 94 50 68 43 94 34Z" fill="${dark}"/><circle cx="100" cy="43" r="7" fill="#fff8ca"/>`,
+    `<circle cx="107" cy="36" r="22" fill="${dark}"/><path d="M115 12l3 10 9 3-9 3-3 10-3-10-10-3 10-3z" fill="white"/>`,
+    `<path fill="${sky}" d="M15 81Q51 78 77 41T135 39Q105 32 115 55T200 61V90H0Z"/><path fill="none" stroke="white" stroke-width="3" d="M21 76Q53 74 78 39T135 39Q105 32 115 55T200 61"/>`,
+    `<circle cx="100" cy="43" r="20" fill="${sky}"/><g stroke="${light}" stroke-width="3" fill="none"><ellipse cx="100" cy="43" rx="43" ry="12" transform="rotate(-33 100 43)"/><ellipse cx="100" cy="43" rx="43" ry="12" transform="rotate(33 100 43)"/></g>`
+  ][c.type];
+  return `<svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="200" height="90" fill="${sky}"/><g stroke="${light}" opacity=".42">${rays}<circle cx="100" cy="43" r="36" fill="none"/></g><circle cx="100" cy="43" r="26" fill="${light}" stroke="ivory" stroke-width="2"/>${mark}<g fill="${dark}"><path d="M0 39L30 58 42 52 74 79 105 88 135 71 149 74 178 51 200 38V90H0Z"/><path d="M0 27L19 52 10 49 25 76H0ZM179 69L193 43 187 45 200 28V80Z"/></g><path d="M0 57L36 73 52 72 82 89M134 89L170 67 180 68 200 53" fill="none" stroke="${light}" stroke-width="2"/><path d="M41 12l3 9 8 3-8 2-3 9-3-9-8-2 8-3zm116 12l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="ivory"/></svg>`;
+}
+
+function forgeDelta(ref, unchanged) {
+  const a = cardOf(ref.id), b = cardOf(ref.id+'+');
+  const labels = {damage:'DMG',block:'BLK',ward:'WARD',draw:'DRAW',burn:'BURN',focus:'FOCUS',flux:'FLUX',rotate:'TURN',energy:'ENERGY',heal:'HP',gold:'GOLD',frail:'FRAIL',cost:'COST'};
+  return Object.keys(labels).filter(k => a[k] !== b[k]).map(k => {
+    if (unchanged) delete unchanged[k];
+    const x = k === 'damage' && !a.ring ? 2 : 1;
+    return `${a[k]*x} → ${b[k]*x} ${labels[k]}${k === 'damage' && a.hits ? ' ×'+a.hits : ''}`;
+  });
 }
 
 function cardFace(ref, index, s, draft = false) {
   const c = cardOf(ref);
   const r = RINGS[c.ring];
-  const text = cardText(c);
-  const action = draft ? 'draft' : 'play';
-  if (draft && c.id === 'eclipse-prism') { text[0] = 'CHAIN ALL'; text[1] = `${c.damage} DMG to every enemy`; }
-  const disabled = !draft ? cardCost(s, c) > s.energy : s.phase === 'reward' && s.rewardTaken;
-  return `<button class="game-card ${c.plus ? 'forged' : ''} ${draft ? 'draft-card' : ''}" style="--ring:${r.color};--tilt:${draft ? 0 : (index - (s.hand.length - 1) / 2) * 1.5}deg" data-action="${s.phase === 'merchant' ? 'buy-card' : action}" data-value="${index}" data-focus="${action}-${index}" ${disabled ? 'disabled' : ''} aria-label="${c.name}, cost ${c.cost}, ${r.name}, ${text.join(', ')}"><span class="cost-gem">${draft ? c.cost : cardCost(s, c)}</span><span class="card-name">${c.name}</span><span class="card-art">${sigil(c.type)}<i class="art-orbit"></i></span><strong class="card-readout">${text[0] || 'ALIGN'}</strong><span class="card-detail">${text.slice(1, 3).join(' · ') || (c.ring === 1 ? 'Chain to ALL enemies' : c.ring === 0 ? 'Zenith doubles base damage' : '+2 Shield · first Tide draws')}</span><span class="card-ring">${r.name}<small>${c.type === 3 ? 'SHIFT' : c.tag.toUpperCase()}</small></span>${!draft ? `<kbd class="card-key">${index + 1}</kbd>` : `<span class="pick-label">${s.phase === 'merchant' ? 'BUY CARD' : s.rewardTaken ? 'CARD CLAIMED' : 'CHOOSE CARD'}</span>`}${c.exhaust ? '<span class="exhaust-mark">EXHAUST</span>' : ''}</button>`;
+  const power = !draft && cardPower(s,c);
+  const text = draft ? cardText(c) : cardText({ ...c, ring:1, damage:power.hit, block:power.block, burn:power.burn, draw:power.draw });
+  const preview = s.phase === 'reward' && previewPlus;
+  const action = s.phase === 'merchant' ? 'buy-card' : draft ? 'draft' : 'play';
+  const cost = draft ? c.cost : cardCost(s,c);
+  const disabled = !draft ? cost > s.energy : s.phase === 'reward' ? s.rewardTaken : s.bought.includes('card-'+index) || ref.price > s.gold;
+  const unchanged = { ...c };
+  const delta = preview ? forgeDelta(ref, unchanged) : [];
+  const main = delta[0] || text[0];
+  const detail = delta.length ? [...delta.slice(1), ...cardText(unchanged)] : text.slice(1);
+  if ((c.ring === 1 && (c.damage || c.burn || c.frail)) || c.all) detail.push('Chain ALL');
+  if (c.exhaust) detail.push('Exhaust');
+  const bonus = !c.damage && c.ring !== 2 ? c.tag.toUpperCase() : ['×2 DMG','+2 DMG','+4 BLK'][c.ring];
+  const tag = c.type === 3 ? 'SYZYGY' : r.name;
+  const trait = c.tag === 'chain' ? 'SYZYGY' : c.tag.toUpperCase();
+  return `<button class="game-card ${draft ? 'draft-card' : ''} ${power.lit ? 'charged' : ''}" style="--ring:${r.color};--len:${main.length}" data-action="${action}" data-value="${index}" data-focus="${action}-${index}" ${disabled ? 'disabled' : ''} title="${c.name} · ${r.rule} · ${text.join(' / ')}${c.exhaust ? ' / Exhaust' : ''}">
+    <span class="cost-gem">${cost}</span><span class="card-name" style="--word:${Math.max(...c.name.split(' ').map(w=>w.length))}">${c.name}</span><span class="card-art">${engraving(c)}</span>
+    <strong class="card-readout">${main}</strong><span class="card-detail">${detail.join(' · ') || (draft ? r.rule : c.tag.toUpperCase())}</span>
+    <span class="card-ring">${draft ? `${tag} · ${trait === tag ? r.name : trait}` : `${r.name} ${power.lit ? '✦' : '◇'} ${bonus}`}</span>${!draft && index<9 ? `<kbd class="card-key">${index+1}</kbd>` : ''}</button>`;
+}
+
+const roman = ['I','II','III'];
+const rooms = {
+  combat:['⚔','#ff976e','RISK II','Gold + draft'], elite:['★','#ff6374','RISK III','Rare draft'],
+  merchant:['$','#ffda74','SAFE','Trade + heal'], forge:['⚒','#7af1d3','SAFE','Upgrade'],
+  event:['✦','#d2a6ff','UNKNOWN','Choice'], boss:['♛','#ffd354','RISK IV','Act crown']
+};
+
+function constellation(s, layers, small, interactive) {
+  const now = `${s.act}-${s.floor}-${s.lane}`;
+  const options = routes(s).map(n => n.id);
+  const points = new Map();
+  layers.forEach((row,i) => row.forEach((n,j) => {
+    const x = small ? 26 + i*58 : 32 + i*55;
+    const y = small ? 68+(j-(row.length-1)/2)*45 : 165+(n.type === 'boss' ? 0 : (n.lane-1)*102+Math.sin(n.floor*1.75)*13);
+    points.set(n.id,{n,x,y});
+  }));
+  let stars = '', lines = '';
+  for (const [id,{n,x,y}] of points) {
+    const lit = options.includes(id), here = id === now, seen = s.visited.includes(id);
+    for (const to of n.next) {
+      const b = points.get(to);
+      if (!b) continue;
+      const line = here && options.includes(to) ? 'next' : seen && s.visited.includes(to) ? 'past' : '';
+      lines += `<path class="${line}" d="M${x} ${y}L${b.x} ${b.y}"/>`;
+    }
+    const [icon,color] = rooms[n.type];
+    const r = small ? here ? 20 : 16 : n.type === 'boss' ? 28 : lit || here ? 24 : 19;
+    stars += `<g class="map-node ${lit ? 'available' : here ? 'current' : seen ? 'visited' : ''}" transform="translate(${x},${y})" style="color:${color}" ${interactive && lit ? `data-action="room" data-value="${id}" role="button" tabindex="0" aria-label="Enter floor ${n.floor} ${ROOM_NAMES[n.type]}"` : ''}>
+      <title>${n.floor} · ${ROOM_NAMES[n.type]}</title><circle r="${r}"/><text y="1">${icon}</text>${here ? `<text class="pin" y="${small ? -33 : -39}">YOU</text>` : ''}</g>`;
+  }
+  return `<svg class="map-svg" viewBox="${small ? '0 0 224 136' : '0 0 840 344'}" aria-label="Star chart"><g class="paths">${lines}</g>${stars}${small ? '' : layers.map(([n],i) => `<text x="${32+i*55}" y="330">${n.floor}</text>`).join('')}</svg>`;
+}
+
+function miniChart(s) {
+  const rows = s.map[s.act-1];
+  const current = rows[s.floor-1]?.[s.lane];
+  if (!current) return constellation(s,rows.slice(0,3),true,false);
+  const layers = [[current]];
+  for (const row of rows.slice(s.floor,s.floor+3)) layers.push(row.filter(n => layers.at(-1).some(p => p.next.includes(n.id))));
+  return constellation(s,layers,true,false);
+}
+
+function relicIcons(s) {
+  return `<div class="medals">${s.relics.map(id => {
+    const i = RELICS.findIndex(r => r.id === id), relic = RELICS[i];
+    return `<span title="${relic.name}: ${relic.text}" aria-label="${relic.name}" style="--ring:${RINGS[i%3].color}">${sigil((i+3)%4)}</span>`;
+  }).join('')}</div>`;
 }
 
 function mapView(s, preview = false) {
-  const act = shownAct || s.act;
-  const boss = bossPool()[act - 1];
-  const choices = nextRooms(s).map(n => n.id);
-  const rows = s.map[act - 1];
-  const nodePos = n => ({ x: 70 + (n.floor - 1) * 59, y: 105 + n.lane * 105 + Math.sin(n.floor * 1.7) * 16 });
-  let paths = '';
-  for (const row of rows) for (const n of row) for (const id of n.next) {
-    const end = rows.flat().find(v => v.id === id);
-    const a = nodePos(n), b = nodePos(end);
-    paths += `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" class="${s.visited.includes(n.id) && (s.visited.includes(end.id) || choices.includes(end.id)) ? 'lit-path' : ''}"/>`;
-  }
-  const nodes = rows.flat().map(n => {
-    const p = nodePos(n), visited = s.visited.includes(n.id), current = s.act === act && n.floor === s.floor && n.lane === s.lane;
-    const active = choices.includes(n.id) && act === s.act && !preview;
-    const icons = { combat: 'X', elite: '!', forge: '+', merchant: '$', event: '?', boss: 'III' };
-    return `<g class="map-node ${visited ? 'visited' : ''} ${active ? 'available' : ''} ${current ? 'current' : ''} ${n.type}" transform="translate(${p.x},${p.y})" ${active ? `data-action="room" data-value="${n.id}" role="button" tabindex="0" aria-label="Enter floor ${n.floor} ${ROOM_NAMES[n.type]}"` : ''}><circle r="19"/><circle class="node-inner" r="13"/><text y="6">${icons[n.type]}</text>${current ? '<circle class="pin" r="27"/>' : ''}<text class="node-label" y="36">${n.type === 'boss' ? 'ACT BOSS' : n.floor === 1 || active || n.type !== 'combat' ? ROOM_NAMES[n.type].replace('ASTRAL ', '') : ''}</text></g>`;
-  }).join('');
-  return `<section class="star-chart parchment"><div class="chart-top"><div><div class="eyebrow">THREE ACTS. FORTY-FIVE ROOMS. YOUR ROUTE.</div><h1>BRANCHING STAR CHART</h1></div><div class="act-tabs">${[1, 2, 3].map(a => button('map-act', `ACT ${['I', 'II', 'III'][a - 1]}`, a, act === a ? 'active' : '')).join('')}</div></div>
-    <div class="chart-subtitle"><b>${ACT_NAMES[act - 1]}</b><span>${act === s.act ? 'SELECT A GLOWING ROUTE' : 'FUTURE CONSTELLATION'}</span><span class="current-pin">● CURRENT ROOM</span></div>
-    <svg class="map-svg" viewBox="0 0 980 400" aria-label="Branching routes, 15 floors per act"><g class="map-paths">${paths}</g>${nodes}<g class="floor-numbers">${rows.map((_, i) => `<text x="${70 + i * 59}" y="390">${i + 1}</text>`).join('')}</g></svg>
-    <div class="chart-bottom"><div class="map-legend">${Object.entries(ROOM_NAMES).map(([k, v]) => `<span class="${k}"><i></i>${v}</span>`).join('')}</div><div class="boss-preview"><small>ACT ${['I', 'II', 'III'][act - 1]} BOSS</small><strong>${boss.name.toUpperCase()}</strong><b>${boss.hp} HP</b></div></div>
-    ${preview ? button('map-peek', 'RETURN TO COMBAT <kbd>M</kbd>', '', 'primary chart-return') : `<div class="next-routes">${nextRooms(s).map(n => button('room', `F${n.floor} · ${ROOM_NAMES[n.type]}`, n.id, 'primary')).join('')}</div>`}</section>`;
+  const act = shownAct || s.act, boss = bossPool()[act-1];
+  const options = routes(s), rows = s.map[act-1];
+  const counts = RINGS.map((r,i) => s.deck.filter(c => cardOf(c).ring === i).length);
+  const chart = constellation(s,rows,false,!preview);
+  return `<section class="star-chart"><div class="sky"><div class="chart-top"><h1>STAR CHART</h1><div class="act-tabs">${roman.map((v,i) => button('map-act','ACT '+v,i+1,act === i+1 ? 'active' : '')).join('')}</div></div>
+    <div class="chart-subtitle">${ACT_NAMES[act-1]} <span>${act === s.act ? 'GOLD · YOUR PATH　 CYAN · NEXT' : 'ACT PREVIEW'}</span></div>${chart}
+    <div class="map-legend">${Object.entries(rooms).map(([k,[icon,color]]) => `<span><i style="color:${color}">${icon}</i>${ROOM_NAMES[k].replace('ASTRAL ','')}</span>`).join('')}</div>
+    <div class="boss-preview"><i>♛</i><div><small>ACT ${roman[act-1]} BOSS</small><strong>${boss.name.toUpperCase()}</strong></div><b>${boss.hp} HP</b></div></div>
+    <aside class="run-ledger parchment"><h2>Celestial Run Ledger</h2><div class="vitals"><b>${s.hp}/${s.maxHp} HP</b><b>${s.gold} GOLD</b></div><h3>${s.relics.length} RELICS</h3>${relicIcons(s)}
+    <h3>${s.deck.length} CARDS</h3><div class="deck-mix">${RINGS.map((r,i) => `<span style="--ring:${r.color}">${sigil(i)}${counts[i]}<small>${r.name}</small></span>`).join('')}</div>
+    <h3>NEXT ROOM <small>ACT ${roman[s.act-1]}</small></h3><div class="next-routes">${options.map(n => {
+      const [icon,color,risk,loot] = rooms[n.type];
+      return button('room',`<i style="color:${color}">${icon}</i><b>${ROOM_NAMES[n.type]}</b><small>${risk} · ✦ ${loot}</small>`,n.id,'route',preview);
+    }).join('') || '<b>Defeat the act boss to advance.</b>'}</div>${preview ? button('map-peek','RETURN TO COMBAT [M]','','primary chart-return') : ''}</aside></section>`;
 }
 
 function roomModal(s) {
@@ -135,9 +230,13 @@ function roomModal(s) {
 
 function reward(s) {
   const r = RELICS.find(r => r.id === s.rewardRelic);
-  const strike = s.deck.find(c => c.id === 'strike' && !c.plus) || s.deck.find(c => !c.plus);
-  return `<section class="reward-panel parchment"><div class="eyebrow">${s.roomType === 'boss' ? 'ACT BOSS DEFEATED' : 'ENCOUNTER WON'} / CHOOSE YOUR NEXT ADVANTAGE</div><h1>VICTORY REWARD &amp; STAR FORGE</h1><p class="reward-sub">One card. One relic. A brighter constellation.</p><div class="draft-grid">${s.draft.map((c, i) => cardFace(c, i, s, true)).join('')}</div>
-    <div class="reward-extras"><div class="relic-reward"><span class="relic-medallion">${sigil(3)}</span><div><small>RELIC PICK</small><h3>${r?.name.toUpperCase() || 'RELIC COLLECTION COMPLETE'}</h3><p>${r?.text || 'All 28 instruments recovered.'}</p></div>${button('relic', s.relicTaken ? 'CLAIMED' : 'CLAIM RELIC', '', 'secondary', s.relicTaken || !r)}</div><div class="forge-reward"><small>STAR-FORGE UPGRADE</small><h3>${strike ? `${cardOf(strike).name.toUpperCase()} → ${cardOf({ ...strike, plus: true }).name.toUpperCase()}` : 'ALL CARDS FORGED'}</h3><b>${strike ? cardText(cardOf({ ...strike, plus: true }))[0] : 'CONSTELLATION COMPLETE'}</b>${button('upgrade', 'FORGE · 35 GOLD', 'star-etch', 'secondary', !strike || s.gold < 35 || s.upgrades.includes('star-etch'))}</div></div>
+  const strike = rewardTarget(s);
+  const used = s.upgrades.includes('star-etch');
+  return `<section class="reward-panel parchment"><div class="reward-title"><h1>VICTORY REWARD &amp; STAR FORGE</h1><button data-action="preview" aria-pressed="${previewPlus}">+FORGE PREVIEW ${previewPlus ? 'ON' : 'OFF'}</button></div>
+    <div class="draft-grid">${s.draft.map((c, i) => cardFace(c, i, s, true)).join('')}</div>
+    <div class="reward-extras"><div class="relic-reward">${sigil(3)}<div><small>RELIC PICK</small><h3>${r?.name || 'Complete'}</h3><p>${r?.text || 'All 28 recovered.'}</p></div>${button('relic',s.relicTaken ? 'CLAIMED' : 'CLAIM','','primary',s.relicTaken || !r)}</div>
+    <div class="forge-reward"><div><small>STAR FORGE</small><h3>${used ? 'Etch installed' : strike ? `${cardOf(strike).name} → ${cardOf(strike).name}+` : 'All forged'}</h3><p>${!used && strike ? forgeDelta(strike).join(' · ') : 'Upgrade complete'}</p></div>
+    <input type="hidden" id="forge-card" value="${strike?.uid || ''}">${button('upgrade',used ? 'FORGED' : 'FORGE · 35 G','star-etch','primary',!strike || s.gold < 35 || used)}</div></div>
     <footer class="modal-footer"><span>${s.rewardTaken ? 'CARD ADDED TO DECK' : 'SELECT ONE OF THREE CARDS, OR SKIP'}</span>${button('leave', s.roomType === 'boss' && s.act === 3 ? 'COMPLETE EXPEDITION' : 'CHART NEXT ROOM →', '', 'primary')}</footer></section>`;
 }
 
@@ -152,7 +251,13 @@ function merchant(s) {
 
 function ledger(s) {
   const won = s.phase === 'won';
-  return `<section class="ledger-panel parchment"><div class="eyebrow">${won ? 'RUN COMPLETE · ACT III BOSS DEFEATED' : 'EXPEDITION ENDED · THE CHART REMEMBERS'}</div><div class="ledger-seal">${sigil(3)}</div><h1>GRADE ${s.ledger.grade}</h1><h2>${won ? 'MASTER ASTRONOMER' : 'ANOTHER DAWN AWAITS'}</h2><div class="ledger-stats"><div><small>EXPEDITION SCORE</small><b>${s.ledger.score.toLocaleString('en-US')}</b></div><div><small>FLOORS CHARTED</small><b>${s.ledger.floors}<span>/45</span></b></div></div><div class="ledger-breakdown"><span><b>${s.deck.length}</b> CARDS</span><span><b>${s.stats.syzygies}</b> SYZYGY CHAINS</span><span><b>${s.relics.length}</b> RELICS</span><span><b>${s.stats.forged}</b> FORGED+</span></div><div class="act-progress">${ACT_NAMES.map((name, i) => `<div style="--act:${RINGS[i].color}"><b>ACT ${['I', 'II', 'III'][i]}</b><span>${bossPool()[i].name}</span><i><em style="width:${Math.min(100, Math.max(0, (s.visited.length - i * 15) / 15 * 100))}%"></em></i><strong>${s.stats.bosses > i ? 'DEFEATED' : 'UNCHARTED'}</strong></div>`).join('')}</div><footer class="modal-footer"><span>SEED ${s.seed} · ${s.stats.cardsPlayed} CARDS PLAYED</span>${button('restart', 'NEW EXPEDITION <kbd>SPACE</kbd>', '', 'primary')}</footer></section>`;
+  const deck = s.deck.map(cardOf).sort((a,b) => a.type-b.type);
+  const chips = deck.map(c => `<span title="${c.name}" aria-label="${c.name}" style="--ring:${RINGS[c.ring].color}">${sigil(c.type)}${c.plus ? '<b>+</b>' : ''}</span>`).join('');
+  return `<section class="ledger-panel parchment"><header><div><small>${won ? 'RUN COMPLETE · ACT III BOSS DEFEATED' : 'EXPEDITION ENDED'}</small><h1>GRADE ${s.ledger.grade}</h1><h2>${won ? 'MASTER ASTRONOMER' : 'ANOTHER DAWN AWAITS'}</h2></div>
+    <div class="ledger-stats"><div><b>${s.ledger.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${s.ledger.floors}/45</b>FLOORS</div><div><b>${s.stats.syzygies}</b>SYZYGY CHAINS</div></div></header>
+    <div class="trophies">${bossPool().map((boss,i) => `<div class="${s.stats.bosses > i ? 'won' : ''}" style="--ring:${RINGS[i].color}"><i>♛</i><div><small>ACT ${roman[i]} · ${s.stats.bosses > i ? 'DEFEATED' : 'UNBEATEN'}</small><b>${boss.name}</b></div></div>`).join('')}</div>
+    <div class="build"><div><h3>FINAL DECK · ${deck.length} <small>${s.stats.forged} FORGED+</small></h3><div class="chips">${chips}</div></div><div><h3>${s.relics.length} RELICS</h3>${relicIcons(s)}</div></div>
+    <footer class="modal-footer"><span>SEED ${s.seed} · ${s.stats.cardsPlayed} CARDS PLAYED</span>${button('restart','NEW EXPEDITION <kbd>SPACE</kbd>','','primary')}</footer></section>`;
 }
 
 function collection(s) {
@@ -162,7 +267,12 @@ function collection(s) {
 }
 
 export function toggleMap() {
+  shownAct = 0;
   overlay = overlay === 'map' ? '' : 'map';
+}
+
+export function toggleDeck() {
+  overlay = overlay === 'deck' ? '' : 'deck';
 }
 
 export function closeOverlay() {
@@ -181,5 +291,19 @@ export function showEffect(fx, frozen = false) {
   const slot = document.getElementById('combat-message');
   if (!slot || !fx) return;
   slot.className = `combat-message ${fx.kind} ${frozen ? 'frozen' : 'animate'}`;
-  slot.innerHTML = `<b>${fx.text}</b>${fx.kind === 'syzygy' ? `<span>+${fx.ward} SOLAR WARD <i>·</i> +${fx.draw} DRAW</span>` : ''}`;
+  if (fx.kind === 'syzygy') {
+    slot.innerHTML = `<b>SYZYGY ×${fx.multiplier}!</b><span>+${fx.ward} WARD · +${fx.draw} DRAW</span>`;
+    const rail = document.getElementById('formula');
+    if (!rail.textContent.includes('READY')) {
+      const next = rail.textContent;
+      rail.textContent = `SYZYGY ×${fx.multiplier} · ${fx.damage} ALL!`;
+      if (!frozen) setTimeout(() => { rail.textContent = next; }, 1650);
+    }
+  } else slot.textContent = fx.text;
+  for (const hit of fx.strikes || []) {
+    const point = root.querySelectorAll('.impact')[hit.index];
+    if (!point) continue;
+    point.innerHTML = `${hit.dealt ? `−${hit.dealt}!` : ''}${hit.burn ? `<small>BURN +${hit.burn}</small>` : ''}`;
+    if (!frozen) point.classList.add('animate');
+  }
 }
