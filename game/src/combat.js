@@ -1,0 +1,328 @@
+import { cardOf } from './cards.js';
+import { enemyPool, bossPool, makeEnemy, enemyTurn } from './enemies.js';
+import { buildMap, nextRooms } from './map.js';
+import { RELICS, FORGE, EVENTS, modifiers, draftCards, shopStock } from './relics.js';
+
+export function playCard(s,i){
+  if (s.phase !== 'combat' || !Number.isInteger(i) || !s.hand[i]) return false;
+  const ref = s.hand[i];
+  const c = cardOf(ref);
+  const m = modifiers(s);
+  const cost = cardCost(s, c);
+  if (s.energy < cost) { notice(s, 'Not enough energy', 'deny'); return false; }
+  const target = s.enemies[s.target]?.hp > 0 ? s.enemies[s.target] : s.enemies.find(e => e.hp > 0);
+  if (!target) return false;
+  s.energy -= cost;
+  s.hand.splice(i, 1);
+  (c.exhaust ? s.exhaust : s.discard).push(ref);
+  s.cardsPlayed++;
+  s.stats.cardsPlayed++;
+  slotToken(s, c.ring, c.id);
+  const victims = c.ring === 1 || c.all ? s.enemies.filter(e => e.hp > 0) : [target];
+  for (const e of victims) {
+    for (let hit = 0; hit < (c.hits || 1); hit++) {
+      if (c.damage) damageEnemy(e, (c.damage + s.focus + (m.damage || 0) + (c.ring === 0 ? m.solar || 0 : c.ring === 1 ? m.chain || 0 : 0)) * (c.ring === 0 ? 2 : 1));
+    }
+    if (c.burn || c.ring === 0) e.burn += (c.burn || 0) + (c.ring === 0 ? 1 : 0) + (m.burn || 0);
+    if (c.frail) e.frail += c.frail + (m.frail || 0);
+  }
+  const block = (c.block || 0) + (c.ring === 2 ? 2 + (m.tide || 0) : 0) + (c.block ? m.block || 0 : 0);
+  s.block += block;
+  s.ward += c.ward || 0;
+  s.focus += c.focus || 0;
+  s.flux += c.flux || 0;
+  s.energy += c.energy || 0;
+  s.gold += c.gold || 0;
+  s.hp = Math.min(s.maxHp, s.hp + (c.heal || 0));
+  if (c.recover) {
+    const count = Math.min(c.recover, 10 + (m.handLimit || 0) - s.hand.length, s.discard.length);
+    s.hand.push(...s.discard.splice(s.discard.length - count, count));
+  }
+  drawCards(s, (c.draw || 0) + (c.ring === 2 && !s.tideDraw ? 1 : 0));
+  if (c.ring === 2) s.tideDraw = true;
+  if (c.seed) for (let ring = 0; ring < 3; ring++) slotToken(s, ring, c.id);
+  if (c.align) {
+    for (const ring of s.rings) {
+      const token = ring.find(t => !t.spent);
+      if (!token) continue;
+      const occupied = ring.find(t => t.slot === 0 && t !== token);
+      if (occupied) occupied.slot = token.slot;
+      token.slot = 0;
+    }
+    resolveSyzygy(s);
+  }
+  notice(s, block ? `BLOCK +${block}` : c.damage ? `${c.name.toUpperCase()} -${c.damage * (c.ring === 0 ? 2 : 1)}` : c.name.toUpperCase(), block ? 'shield' : 'card');
+  resolveSyzygy(s);
+  if (c.rotate) rotateRings(s, c.rotate);
+  checkOutcome(s);
+  return true;
+}
+
+export function createRun(seed = 20261212) {
+  const s = { schema: 1, seed: (Number(seed) >>> 0) || 1, rng: (Number(seed) >>> 0) || 1, phase: 'intro', act: 1, floor: 0, lane: 0,
+    hp: 72, maxHp: 72, block: 0, ward: 0, gold: 80, energy: 3, maxEnergy: 3, focus: 0, flux: 0, burn: 0, frail: 0, jam: 0,
+    deck: [], draw: [], hand: [], discard: [], exhaust: [], rings: [[], [], []], angles: [0, 0, 0], bearing: 5,
+    turn: 1, cardsPlayed: 0, tideDraw: false, enemies: [], target: 0, relics: ['brass-sextant'], upgrades: [],
+    map: buildMap(seed), visited: [], roomType: 'combat', draft: [], rewardTaken: false, relicTaken: false, rewardRelic: null,
+    eventIndex: 0, bought: [], fx: [], revision: 0, uid: 0, stats: { syzygies: 0, cardsPlayed: 0, kills: 0, damageTaken: 0, bosses: 0, forged: 0 }, ledger: null };
+  for (const id of ['solar-flare', 'eclipse-prism', 'tidal-aegis', 'orbit-shift', 'strike', 'strike', 'strike', 'strike', 'guard', 'guard', 'guard', 'guard', 'eclipse-prism', 'sunspot', 'cinder-script']) addCard(s, id);
+  return s;
+}
+
+export function random(s) {
+  s.rng ^= s.rng << 13; s.rng ^= s.rng >>> 17; s.rng ^= s.rng << 5;
+  s.rng >>>= 0;
+  return s.rng / 4294967296;
+}
+
+export function shuffle(s, list) {
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(random(s) * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
+
+export function addCard(s, id) {
+  const c = cardOf(id);
+  const ref = { id: c.id, plus: c.plus, uid: ++s.uid };
+  s.deck.push(ref);
+  return ref;
+}
+
+export function cardCost(s, c) {
+  return Math.max(0, c.cost - (s.cardsPlayed === 0 ? modifiers(s).discount || 0 : 0));
+}
+
+export function drawCards(s, n) {
+  for (let i = 0; i < n && s.hand.length < 10 + (modifiers(s).handLimit || 0); i++) {
+    if (s.draw.length === 0 && s.discard.length) s.draw = shuffle(s, s.discard.splice(0));
+    if (s.draw.length === 0) break;
+    s.hand.push(s.draw.pop());
+  }
+}
+
+export function startCombat(s, ids) {
+  const m = modifiers(s);
+  const pool = enemyPool().slice((s.act - 1) * 6, s.act * 6);
+  const index = Math.floor(random(s) * pool.length);
+  const choices = ids || (s.roomType === 'boss' ? [bossPool()[s.act - 1].id] : [pool[index].id, ...(s.floor > 3 ? [pool[(index + 2) % pool.length].id] : [])]);
+  s.enemies = choices.map(id => makeEnemy(id, s.act, s.roomType === 'elite'));
+  s.phase = 'combat'; s.target = 0; s.turn = 1; s.cardsPlayed = 0; s.tideDraw = false;
+  s.block = Math.max(0, (m.startBlock || 0) - (s.relics.includes('hollow-sun') ? 1 : 0));
+  s.ward = m.startWard || 0; s.focus = m.startFocus || 0; s.flux = m.startFlux || 0;
+  s.burn = 0; s.frail = 0; s.jam = 0; s.maxEnergy = 3 + (m.energy || 0); s.energy = s.maxEnergy + (m.openingEnergy || 0);
+  s.rings = [[], [], []]; s.angles = [0, 0, 0]; s.hand = []; s.discard = []; s.exhaust = [];
+  s.draw = shuffle(s, s.deck.map(c => ({ ...c })));
+  drawCards(s, 5 + (m.openingDraw || 0));
+  notice(s, s.roomType === 'boss' ? 'ACT BOSS AWAKENS' : 'YOUR TURN - CHART YOUR ORBIT', 'start');
+}
+
+export function slotToken(s, ring, id) {
+  const tokens = s.rings[ring];
+  let slot = s.bearing;
+  for (let n = 0; n < 6 && tokens.some(t => t.slot === slot); n++) slot = (slot + 1) % 6;
+  if (tokens.length >= 6) tokens.splice(tokens.findIndex(t => t.slot === slot), 1);
+  tokens.push({ id, slot, uid: ++s.uid, spent: false });
+}
+
+export function rotateRings(s, steps = 1) {
+  if (s.jam > 0) { s.jam--; notice(s, 'RING JAM ABSORBED THE SHIFT', 'gear'); return false; }
+  for (let n = 0; n < Math.abs(steps); n++) {
+    const dir = Math.sign(steps);
+    for (let r = 0; r < 3; r++) {
+      s.angles[r] += dir * Math.PI / 3;
+      for (const t of s.rings[r]) t.slot = (t.slot + dir + 6) % 6;
+    }
+    resolveSyzygy(s);
+  }
+  notice(s, `ORBIT SHIFT ${steps > 0 ? '+' : ''}${steps}`, 'gear');
+  return true;
+}
+
+export function resolveSyzygy(s) {
+  const aligned = s.rings.map(ring => ring.find(t => t.slot === 0 && !t.spent)).filter(Boolean);
+  if (aligned.length < 2) return false;
+  const m = modifiers(s);
+  const triple = aligned.length === 3;
+  const damage = (triple ? 28 : 16) + (m.combo || 0) + s.flux * 2;
+  const ward = (triple ? 18 : 8) + (m.comboWard || 0);
+  const draw = (triple ? 2 : 1) + (m.comboDraw || 0);
+  for (const e of s.enemies) if (e.hp > 0) damageEnemy(e, damage);
+  aligned.forEach(t => { t.spent = true; });
+  s.ward += ward; s.focus += m.comboFocus || 0; s.flux = 0;
+  drawCards(s, draw);
+  s.stats.syzygies++;
+  notice(s, `SYZYGY CHAIN -${damage} ALL!`, 'syzygy', { ward, draw, triple });
+  return true;
+}
+
+function damageEnemy(e, amount) {
+  if (e.hp <= 0) return;
+  const total = Math.round(amount * (e.frail > 0 ? 1.25 : 1));
+  const blocked = Math.min(e.block, total);
+  e.block -= blocked;
+  e.hp = Math.max(0, e.hp - total + blocked);
+}
+
+export function endTurn(s) {
+  if (s.phase !== 'combat') return false;
+  s.discard.push(...s.hand.splice(0));
+  rotateRings(s);
+  if (checkOutcome(s)) return true;
+  const hp = s.hp;
+  s.hp = Math.max(0, s.hp - s.burn);
+  s.burn = Math.max(0, s.burn - 1);
+  enemyTurn(s);
+  s.stats.damageTaken += hp - s.hp;
+  if (checkOutcome(s)) return true;
+  const m = modifiers(s);
+  s.frail = Math.max(0, s.frail - 1);
+  for (const e of s.enemies) e.frail = Math.max(0, e.frail - 1);
+  s.turn++; s.cardsPlayed = 0; s.tideDraw = false;
+  s.energy = s.maxEnergy; s.block = m.turnBlock || 0;
+  s.ward += m.turnWard || 0; s.hp = Math.min(s.maxHp, s.hp + (m.turnHeal || 0));
+  drawCards(s, 5 + (m.turnDraw || 0));
+  notice(s, `TURN ${s.turn} - ENEMY INTENTS ADVANCED`, 'hit');
+  return true;
+}
+
+export function checkOutcome(s) {
+  if (s.phase !== 'combat') return false;
+  if (s.hp <= 0) { finishRun(s, false); return true; }
+  if (s.enemies.some(e => e.hp > 0)) return false;
+  const m = modifiers(s);
+  s.stats.kills += s.enemies.length;
+  if (s.roomType === 'boss') s.stats.bosses++;
+  s.gold += (s.roomType === 'boss' ? 65 : s.roomType === 'elite' ? 45 : 25) + (m.rewardGold || 0);
+  s.hp = Math.min(s.maxHp, s.hp + 3 + (m.healWin || 0));
+  s.phase = 'reward'; s.draft = draftCards(s); s.rewardTaken = false; s.relicTaken = false;
+  s.rewardRelic = RELICS.find(r => !s.relics.includes(r.id))?.id || null;
+  notice(s, s.roomType === 'boss' ? 'ACT BOSS DEFEATED' : 'VICTORY - THE STARS ARE YOURS', 'victory');
+  return true;
+}
+
+export function enterRoom(s, id) {
+  const node = nextRooms(s).find(n => n.id === id);
+  if (!node) return false;
+  s.act = node.act; s.floor = node.floor; s.lane = node.lane; s.roomType = node.type;
+  s.visited.push(node.id); s.bought = [];
+  if (['combat', 'elite', 'boss'].includes(node.type)) startCombat(s);
+  else { s.phase = node.type; s.eventIndex = Math.floor(random(s) * EVENTS.length); notice(s, node.type.toUpperCase(), 'start'); }
+  return true;
+}
+
+export function takeReward(s, index) {
+  if (s.phase !== 'reward' || s.rewardTaken || !s.draft[index]) return false;
+  const c = s.draft[index];
+  addCard(s, c.id + (c.plus ? '+' : ''));
+  s.rewardTaken = true; notice(s, `${cardOf(c).name.toUpperCase()} JOINED YOUR DECK`, 'card');
+  return true;
+}
+
+export function gainRelic(s, id) {
+  const r = RELICS.find(r => r.id === id);
+  if (!r || s.relics.includes(id)) return false;
+  s.relics.push(id);
+  if (r.key === 'maxHp') { s.maxHp += r.value; s.hp += r.value; }
+  notice(s, `${r.name.toUpperCase()} ACQUIRED`, 'relic');
+  return true;
+}
+
+export function takeRelic(s) {
+  if (s.phase !== 'reward' || s.relicTaken || !s.rewardRelic) return false;
+  gainRelic(s, s.rewardRelic); s.relicTaken = true;
+  return true;
+}
+
+export function forgeCard(s, uid) {
+  const c = s.deck.find(c => c.uid === uid && !c.plus);
+  if (!c) return false;
+  c.plus = true; s.stats.forged++;
+  notice(s, `${cardOf(c).name.toUpperCase()} - STAR FORGED`, 'forge');
+  return true;
+}
+
+export function buyUpgrade(s, id, uid) {
+  if (!['forge', 'reward'].includes(s.phase)) return false;
+  const u = FORGE.find(u => u.id === id);
+  if (!u || s.upgrades.includes(id) || s.gold < u.cost) return false;
+  if (u.key === 'card') {
+    const candidates = s.deck.filter(c => !c.plus).sort((a, b) => (b.uid === uid) - (a.uid === uid));
+    if (candidates.length < u.value) return false;
+    candidates.slice(0, u.value).forEach(c => forgeCard(s, c.uid));
+  }
+  s.gold -= u.cost; s.upgrades.push(id);
+  if (u.key === 'maxHp') { s.maxHp += u.value; s.hp += u.value; }
+  if (u.key === 'heal') s.hp = Math.min(s.maxHp, s.hp + u.value);
+  notice(s, `${u.name.toUpperCase()} INSTALLED`, 'forge');
+  return true;
+}
+
+export function buyItem(s, kind, index = 0) {
+  if (s.phase !== 'merchant') return false;
+  const stock = shopStock(s);
+  const key = `${kind}-${index}`;
+  if (s.bought.includes(key)) return false;
+  const price = kind === 'card' ? stock.cards[index]?.price : stock[`${kind}Price`];
+  if (!Number.isFinite(price) || s.gold < price) return false;
+  if (kind === 'card') { const c = stock.cards[index]; addCard(s, c.id + (c.plus ? '+' : '')); }
+  else if (kind === 'relic') { if (!stock.relic || !gainRelic(s, stock.relic.id)) return false; }
+  else if (kind === 'heal') s.hp = Math.min(s.maxHp, s.hp + 24);
+  else if (kind === 'remove') { if (s.deck.length <= 5) return false; s.deck.splice(index, 1); }
+  else return false;
+  s.gold -= price; s.bought.push(key); notice(s, 'MERCHANT TRADE COMPLETE', 'relic');
+  return true;
+}
+
+export function chooseEvent(s, index) {
+  if (s.phase !== 'event') return false;
+  const c = EVENTS[s.eventIndex]?.choices[index];
+  if (!c || s.gold + (c.gold || 0) < 0) return false;
+  s.gold += c.gold || 0; s.maxHp += c.hp || 0;
+  s.hp = Math.min(s.maxHp, s.hp + (c.hp || 0) + (c.heal || 0)) - (c.hurt || 0);
+  if (c.card) addCard(s, c.card);
+  if (c.relic) { const pool = RELICS.filter(r => !s.relics.includes(r.id)); if (pool.length) gainRelic(s, pool[Math.floor(random(s) * pool.length)].id); }
+  if (c.forge) s.deck.filter(c => !c.plus).slice(0, c.forge).forEach(c => forgeCard(s, c.uid));
+  if (s.hp <= 0) { s.hp = 0; finishRun(s, false); } else leaveRoom(s);
+  return true;
+}
+
+export function leaveRoom(s) {
+  if (!['reward', 'forge', 'merchant', 'event'].includes(s.phase)) return false;
+  if (s.floor === 15) {
+    if (s.act === 3) { finishRun(s, true); return true; }
+    s.act++; s.floor = 0; s.lane = 0; s.hp = Math.min(s.maxHp, s.hp + 24);
+  }
+  s.phase = 'map'; notice(s, 'CHOOSE YOUR NEXT CONSTELLATION', 'start');
+  return true;
+}
+
+export function finishRun(s, won) {
+  s.phase = won ? 'won' : 'lost';
+  const score = s.visited.length * 40 + s.stats.bosses * 180 + s.stats.syzygies * 20 + s.stats.forged * 20 + s.relics.length * 20;
+  s.ledger = { score, grade: won && score >= 2400 ? 'S' : won ? 'A' : s.visited.length > 20 ? 'B' : 'C', floors: s.visited.length, won };
+  notice(s, won ? 'THE LAST MERIDIAN IS RESTORED' : 'EXPEDITION ENDED - A NEW CHART AWAITS', won ? 'victory' : 'hit');
+}
+
+export function notice(s, text, kind = 'card', extra = {}) {
+  s.revision++;
+  s.fx.push({ id: s.revision, text, kind, ...extra });
+  if (s.fx.length > 24) s.fx.shift();
+}
+
+export function saveRun(s, storage = globalThis.localStorage) {
+  try { storage.setItem('astrolabe-gambit-v1', JSON.stringify(s)); return true; } catch { return false; }
+}
+
+export function loadRun(storage = globalThis.localStorage) {
+  try {
+    const s = JSON.parse(storage.getItem('astrolabe-gambit-v1') || 'null');
+    if (!s || s.schema !== 1 || !Array.isArray(s.deck) || !Array.isArray(s.map) || s.act < 1 || s.act > 3) return null;
+    if (['draw', 'hand', 'discard', 'exhaust', 'rings', 'angles', 'enemies', 'relics', 'upgrades', 'visited', 'fx', 'bought'].some(key => !Array.isArray(s[key]))) return null;
+    if (s.rings.length !== 3 || s.rings.some(r => !Array.isArray(r)) || !s.stats || s.map.length !== 3) return null;
+    if (['hp', 'maxHp', 'gold', 'energy', 'rng', 'uid', 'revision', 'floor', 'lane'].some(key => !Number.isFinite(s[key]))) return null;
+    if (s.hp < 0 || s.hp > s.maxHp || s.floor < 0 || s.floor > 15 || s.lane < 0 || s.lane > 2) return null;
+    if (s.enemies.some(e => !Array.isArray(e.pattern) || !e.pattern.length || !Number.isFinite(e.hp))) return null;
+    if (!['intro', 'combat', 'map', 'reward', 'forge', 'merchant', 'event', 'won', 'lost'].includes(s.phase)) return null;
+    s.deck.forEach(cardOf);
+    return s;
+  } catch { return null; }
+}

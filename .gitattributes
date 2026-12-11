@@ -1,0 +1,11 @@
+game/**/*.js text eol=lf
+game/*.html text eol=lf
+game/*.css text eol=lf
+main.ts text eol=lf
+shots.json text eol=lf
+README.md text eol=lf
+tests/*.mjs text eol=lf
+*.jpg binary
+.gitignore text eol=lf
+.gitattributes text eol=lf
+VERIFICATION.md text eol=lf
