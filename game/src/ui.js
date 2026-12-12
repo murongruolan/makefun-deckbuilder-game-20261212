@@ -154,6 +154,7 @@ function intro(s) {
 }
 
 function combat(s) {
+  const i=STARGAZERS.findIndex(g=>g.id===s.stargazer);
   const { loss, combo } = s.enemies.some(e => e.hp > 0) ? forecast(s) : { loss: 0 };
   const flags = ['focus','flux','frail','burn','jam'].filter(k => s[k]).map(k => `${k.toUpperCase()} ${s[k]}`);
   const lit = s.rings.map(r => r.some(t => !t.slot));
@@ -166,7 +167,7 @@ function combat(s) {
     ${boss ? `<h2 class="crest">ACT ${roman[s.act-1]} BOSS · ${boss.name} — PHASE II: ${boss.corona}</h2>` : ''}
     <div class="enemy-strip">${s.enemies.map((e, i) => enemyBadge(e, i, s)).join('')}</div>
     <div class="combat-message" id="combat-message"><b>Align the rings</b><span>Two or more tokens on gold</span></div>
-    <div class="player-status"><b>HP ${s.hp}/${s.maxHp}</b><strong>${s.block} BLK</strong><strong>${s.ward} WARD</strong>${flags.length ? `<small>${flags.join(' · ')}</small>` : ''}</div>
+    <div class="player-status"><span style="color:${RINGS[i].color}">${s.stargazer} · ${STARGAZERS[i].role}</span><b>HP ${s.hp}/${s.maxHp}</b><strong>${s.block} BLK</strong><strong>${s.ward} WARD</strong>${flags.length ? `<small>${flags.join(' · ')}</small>` : ''}</div>
     ${button('map-peek', `<span>ROAD AHEAD <kbd>M</kbd></span>${miniChart(s)}`, '', 'road')}
     <aside class="dial"><b>ROTATE <span>1 ENERGY</span></b><div class="turn-keys">${['Zenith','Eclipse','Tide','All rings'].map((name,i) => button('rotate', `<kbd>${'QWAS'[i]}</kbd>${name}`,i,'',!s.energy)).join('')}</div>
       <div class="bearing"><b>SOCKET <span>${(6-s.bearing)%6} TO GOLD</span></b><div>${Array.from({length:6},(_,i) => button('bearing', i+1, i, s.bearing === i ? 'active' : '')).join('')}</div></div></aside>

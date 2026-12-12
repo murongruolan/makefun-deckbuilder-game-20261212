@@ -1,10 +1,10 @@
-# ASTROLABE GAMBIT v5.0 — Final Scope & Stargazers Edition
+# ASTROLABE GAMBIT v5.1 — Stargazer combat avatars
 
 3 Stargazers, 120 Cards (+120 Upgrades), 30 Foes, 6 Two-Phase Bosses, 50 Relics, 20 Events, 3 Acts × 15 Floors, Constellation Fusion
 
 ## Engine and playable scope
 
-Run `node --test tests/engine.test.mjs` from the repository root. **285 passed, 0 failed, 0 skipped.** The suite checks the title and selection banner against the playable pools, compares the screenshot manifest with the files on disk and enforces the non-vendor source budget.
+Run `node --test tests/engine.test.mjs` from the repository root. **286 passed, 0 failed, 0 skipped.** The suite checks the title and selection banner against the playable pools, compares the screenshot manifest with the files on disk and enforces the non-vendor source budget.
 
 - Aurelia, Cassian and Nerissa start at 72, 66 and 78 HP respectively. Each 15-card deck has a different dominant ring and one matching relic. The selected ID, HP, relic, deck, shuffled piles, map and turn state survive save/load.
 - Zenith, Eclipse and Tide each have 40 base cards. Every upgrade changes an effect or cost. Both versions of every card execute in combat. All three fusion products are separate from this count. Tests cover the 40-gold transaction, exact input UIDs, ineligible pairs, card conservation, dual token placement and Syzygy on play.
@@ -38,11 +38,13 @@ Each 1280×800 JPEG came from the playable checkpoint in `shots.json`. Repeated 
 
 | File | Bytes | Scene |
 | --- | ---: | --- |
-| 1-combat-astrolabe.jpg | 232769 | Act I, floor 5 |
+| 1-combat-astrolabe.jpg | 235177 | Aurelia, Act I, floor 5 |
 | 2-select-stargazer.jpg | 232635 | Choose your Stargazer |
 | 3-star-chart-map.jpg | 228528 | Act III, floor 9, Astral Viceroy preview |
-| 4-boss-archon-finale.jpg | 233795 | Zenith Archon, Solar Corona |
+| 4-boss-archon-finale.jpg | 236000 | Nerissa vs. Zenith Archon, Solar Corona |
 
-Two independent `node main.ts` builds produced the same canonical dossier. All 11 non-vendor sources are present in full (143,547 bytes). The local verifier ran the kit's bundled `dossier-view/v1` functions: 11 headings, 0 omitted, 11 declarations, 1,229 of 1,248 JSON bytes. Its cut marker refers to the condensed outline, not the source payload. The judge sheet is 768×642; the audit sheet is 1536×1284.
+Only the two combat captures changed in v5.1. The finale uses Nerissa's 78 base HP plus 8 from Ferryman Token. The select and map files are byte-identical to v5.0.
+
+Two independent `node main.ts` builds produced the same canonical dossier. All 11 non-vendor sources are present in full (144,939 bytes). The local verifier ran the kit's bundled `dossier-view/v1` functions: 11 headings, 0 omitted, 11 declarations, 1,229 of 1,248 JSON bytes. Its cut marker refers to the condensed outline, not the source payload. The judge sheet is 768×642; the audit sheet is 1536×1284.
 
 The build, local reports, sheets and session archive are kept outside the submission tree after verification. Offline checks are distinct from server-only submission checks. No push or submission is part of this handoff.

@@ -53,7 +53,9 @@ small,.eyebrow,.run-stat,.battle-caption,.player-status,.dial,.card-readout,.car
 .combat-message span { display:block; margin-top:2px; font:700 15px Arial; color:#ffefc4; }
 .combat-message.shield { color:var(--ice); }
 .animate { animation:popup 1.65s ease forwards; }
-.player-status { top:409px; display:grid; grid-template-columns:1fr 1fr; background:var(--glass); border:1px solid #c59f5c; border-radius:6px; padding:6px 10px; font-size:18px; gap:2px; color:var(--ice); }
+.player-status { top:414px; display:grid; grid-template-columns:1fr 1fr; background:var(--glass); border:1px solid #c59f5c; border-radius:6px; padding:5px 4px; font-size:18px; gap:2px; color:var(--ice); }
+.player-status span { grid-column:1/-1; font:900 13px Arial; text-transform:uppercase; }
+.player-status:has(small) { padding-block:2px; gap:0; }
 .player-status b { grid-column:1/-1; color:#ffeed0; font-size:23px; }
 .player-status strong+strong { color:var(--gold); border-left:1px solid #a68a52; }
 .player-status small { grid-column:1/-1; font:bold 11px Arial; color:white; }

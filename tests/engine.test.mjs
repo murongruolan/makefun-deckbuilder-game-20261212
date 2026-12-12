@@ -6,7 +6,7 @@ import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn, actBoss } from '..
 import { buildMap, nextRooms, routes } from '../game/src/map.js';
 import { RELICS, FORGE, EVENTS, modifiers, draftCards, relicOffer } from '../game/src/relics.js';
 import * as C from '../game/src/combat.js';
-import { checkpoint } from '../game/src/main.js';
+import { checkpoint, restartRun } from '../game/src/main.js';
 import { socketIds, scopeLine } from '../game/src/ui.js';
 
 const at = path => new URL('../'+path,import.meta.url);
@@ -35,7 +35,7 @@ test('eleven whole sources stay in budget; exactly four documented browser JPEGs
     assert.doesNotMatch(source,/<(select|input|textarea)\b/i);
     bytes+=Buffer.byteLength(source);
   }
-  assert.ok(bytes<=146000);
+  assert.ok(bytes<145500);
   const shots=JSON.parse(read('shots.json'));
   assert.equal(shots.length,4);
   assert.deepEqual(readdirSync(at('screenshots/')).sort(),shots.map(s=>s.name));
@@ -362,6 +362,30 @@ test('run victory and defeat, act transition and save/restore', () => {
   let value; const storage = { setItem: (_, v) => { value = v; }, getItem: () => value };
   assert.ok(C.saveRun(s, storage)); assert.deepEqual(C.loadRun(storage), s);
   value = '{bad'; assert.equal(C.loadRun(storage), null);
+});
+
+test('combat avatars follow the selected Stargazer across archive, save, reload and restart', () => {
+  const final=checkpoint('finale',20261212);
+  assert.equal(checkpoint('combat',20261212).stargazer,'aurelia');
+  assert.equal(final.stargazer,'nerissa');
+  assert.ok(final.relics.includes('ferryman-token'));
+  assert.equal(final.maxHp,86);
+  assert.equal(final.maxHp,C.createRun(final.seed,'nerissa').maxHp+modifiers(final).maxHp);
+  conserved(final);
+  for(const g of C.STARGAZERS) {
+    const s=g.id==='nerissa' ? final : C.createRun(73,g.id);
+    if(s.phase==='intro') {
+      s.phase='map';
+      assert.ok(C.enterRoom(s,nextRooms(s)[0].id));
+    }
+    let saved;
+    const store={setItem:(_,v)=>saved=v,getItem:()=>saved};
+    assert.ok(C.saveRun(s,store));
+    const resumed=C.loadRun(store);
+    assert.equal(resumed.stargazer,g.id);
+    assert.equal(resumed.maxHp,s.maxHp);
+    assert.deepEqual(restartRun(resumed),C.createRun(s.seed+1,g.id));
+  }
 });
 
 test('archive checkpoints are deterministic, playable and accurately scored', () => {

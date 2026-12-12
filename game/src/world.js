@@ -104,29 +104,40 @@ export function orrery3D(c) {
   }
   const sage = new T.Group(); sage.position.set(-7.9, .08, 1.38); sage.rotation.y = .96; sage.scale.setScalar(.86); scene.add(sage);
   const cobalt = new T.MeshStandardMaterial({ color: '#123a9c', metalness: .33, roughness: .36 });
-  const enamel = new T.MeshStandardMaterial({ color: '#1e72bb', metalness: .5, roughness: .3 });
+  const robe = cobalt.clone(), enamel = brass.clone();
+  const jewel = new T.MeshBasicMaterial({toneMapped:false});
   const night = new T.MeshBasicMaterial({ color: '#07152b' });
   const gem = new T.MeshBasicMaterial({ color: '#89faff' });
   mesh(new T.CylinderGeometry(1.19, 1.29, .25, 24), bronze, sage);
-  torus(1.15, .064, gold, sage, .15); torus(.96, .022, glow[2], sage, .17);
-  mesh(new T.CylinderGeometry(.49, .89, 1.61, 12), cobalt, sage, 0, 1.05);
+  torus(1.15,.064,gold,sage,.15); torus(.96,.04,jewel,sage,.17);
+  mesh(new T.CylinderGeometry(.49,.89,1.61,12),robe,sage,0,1.05);
   for (const [r,y] of [[.87,.33],[.81,.46],[.62,1.39],[.65,1.51]]) torus(r,.045,gold,sage,y);
   for (let i=0; i<12; i++) {
     const a = i * Math.PI / 6;
-    const fold = mesh(new T.ConeGeometry(.23, 1.48, 4), i % 2 ? enamel : cobalt, sage, Math.sin(a)*.62, 1.1, Math.cos(a)*.62);
+    const fold = mesh(new T.ConeGeometry(.23,1.48,4),i%2 ? enamel : robe,sage,Math.sin(a)*.62,1.1,Math.cos(a)*.62);
     fold.rotation.order = 'YXZ'; fold.rotation.y = a; fold.rotation.x = -.23;
   }
   mesh(new T.CylinderGeometry(.43, .82, .52, 10), brass, sage, 0, 1.95);
   torus(.81, .06, gold, sage, 1.72);
-  mesh(new T.OctahedronGeometry(.2), glow[2], sage, 0, 1.89, .68);
-  mesh(new T.SphereGeometry(.69, 14, 12), cobalt, sage, 0, 2.56, -.08);
-  mesh(new T.ConeGeometry(.67, .95, 12), cobalt, sage, 0, 2.98, -.14).rotation.x = -.44;
+  mesh(new T.OctahedronGeometry(.2),jewel,sage,0,1.89,.68);
+  mesh(new T.SphereGeometry(.69,14,12),robe,sage,0,2.56,-.08);
+  const crests = [
+    [[0,88],[24,27],[61,59],[45,0]],
+    [[0,18],[37,29],[59,51],[74,83],[71,38],[47,0]],
+    [[0,68],[17,30],[51,76],[44,37],[82,52],[49,0]]
+  ].map(([tip,...side])=>{
+    const shape = new T.Shape([tip,...side,...side.slice().reverse().map(([x,y])=>[-x,y])].map(([x,y])=>new T.Vector2(x/100,y/100)));
+    const m=mesh(new T.ExtrudeGeometry(shape,{depth:.1,bevelSize:.03,bevelThickness:.04}),[enamel,gold],sage,0,2.97,.27);
+    m.rotation.y=-.53;
+    mesh(new T.OctahedronGeometry(.135),ivory,m,0,.21,.15).scale.y=1.38;
+    return m;
+  });
   const visor = mesh(new T.SphereGeometry(.49, 16, 12), night, sage, 0, 2.54, .38);
   visor.scale.set(1, 1.14, .64);
   const hood = mesh(new T.TorusGeometry(.53,.074,8,24), gold, sage, 0, 2.54, .41);
   hood.scale.y = 1.12; hood.rotation.x = -.22;
   for (const sign of [-1,1]) {
-    mesh(new T.OctahedronGeometry(.083), gem, sage, sign*.19, 2.59, .68).scale.y = 1.56;
+    mesh(new T.OctahedronGeometry(.083),jewel,sage,sign*.19,2.59,.68).scale.y=1.56;
     mesh(new T.SphereGeometry(.34, 10, 7), gold, sage, sign*.73, 1.93, .01);
     mesh(new T.CylinderGeometry(.24,.19,.85,10), enamel, sage, sign*.83, 1.6, .25).rotation.x = -.51;
     mesh(new T.SphereGeometry(.21,10,8), gold, sage, sign*.86, 1.41, .57);
@@ -134,18 +145,20 @@ export function orrery3D(c) {
   const rod = new T.Group(); rod.position.set(.88, -.26, .72); rod.rotation.z = -.14; sage.add(rod);
   mesh(new T.CylinderGeometry(.055,.083,2.86,10), gold, rod, 0, 1.56);
   for (const y of [.25,1.22,1.73,2.67,2.81]) torus(.105,.046,brass,rod,y);
-  mesh(new T.SphereGeometry(.26,16,12), gem, rod, 0,3.29);
+  mesh(new T.SphereGeometry(.26,16,12),jewel,rod,0,3.29);
   const crown = mesh(new T.TorusGeometry(.48,.056,8,40), gold, rod, 0,3.29);
   crown.rotation.y = -.95;
   torus(.55,.034,gold,rod,3.29).rotation.x = 1.1;
-  shine(rod, '#36dfff', 2.4, 0,3.3,.15);
+  const orb=shine(rod,0xffffff,2.6,0,3.3,.15);
   const ward = new T.Group(); sage.add(ward);
   const veil = new T.ShaderMaterial({ transparent:true, depthWrite:false, blending:T.AdditiveBlending,
     vertexShader:`varying float edge; void main(){vec4 v=modelViewMatrix*vec4(position,1.); edge=1.-max(0.,dot(normalize(normalMatrix*normal),normalize(-v.xyz))); gl_Position=projectionMatrix*v;}`,
-    fragmentShader:`varying float edge; void main(){gl_FragColor=vec4(.1,.65,1.,.045+.92*pow(edge,2.6));}` });
+    uniforms:{tint:{value:jewel.color}},
+    fragmentShader:`uniform vec3 tint; varying float edge; void main(){gl_FragColor=vec4(tint,.07+.96*pow(edge,2.6));}` });
   const dome = mesh(new T.SphereGeometry(1,48,32), veil, ward, 0,1.73);
-  dome.scale.set(1.9,2.11,1.9); dome.castShadow = false;
-  torus(1.45,.018,glow[2],ward,.41);
+  dome.scale.set(1.9,2.05,1.9); dome.castShadow = false;
+  torus(1.45,.026,jewel,ward,.41);
+  let avatar;
   let enemyKey = '';
   let tokenKey = '';
   let flash = 0;
@@ -336,6 +349,16 @@ export function orrery3D(c) {
       }
     },
     update(s, t, dt = 1 / 60, snap = false) {
+      if (avatar!==s.stargazer) {
+        avatar=s.stargazer;
+        const i=avatar==='nerissa'?2:avatar==='cassian'?1:0;
+        crests.forEach((m,j)=>m.visible=i===j);
+        robe.color.set([0xd64a04,0x5921aa,0x008e92][i]);
+        enamel.color.set(colors[i]);
+        enamel.emissive.copy(enamel.color).multiplyScalar(.42);
+        jewel.color.set([0xffbf24,0xcc7bff,0x2ffff0][i]);
+        orb.material.color.copy(jewel.color);
+      }
       const ek = s.enemies.map(e => e.id).join(',');
       if (ek !== enemyKey) {
         disposeGroup(impact); disposeGroup(enemyRoot); models.length = 0; enemyKey = ek;

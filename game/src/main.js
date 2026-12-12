@@ -1,5 +1,5 @@
 import { cardPool } from './cards.js';
-import { STARGAZERS, createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, fuseCards, saveRun, loadRun, checkOutcome } from './combat.js';
+import { STARGAZERS, createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, gainRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, fuseCards, saveRun, loadRun, checkOutcome } from './combat.js';
 import { enemyPool, bossPool } from './enemies.js';
 import { nextRooms } from './map.js';
 import { RELICS, FORGE, EVENTS } from './relics.js';
@@ -44,7 +44,7 @@ export function bootSyzygy() {
     }
     else if (action === 'start' && s.phase === 'intro') { s.phase = 'map'; changed = enterRoom(s, nextRooms(s)[0].id); }
     else if (action === 'resume' && previous) { s = structuredClone(previous); changed = true; }
-    else if (action === 'restart') { closeOverlay(); s = createRun(s.seed + 1,s.stargazer); changed = true; }
+    else if (action === 'restart') { closeOverlay(); s = restartRun(s); changed = true; }
     else if (action === 'play') changed = playCard(s, Number(value));
     else if (action === 'end') changed = endTurn(s);
     else if (action === 'rotate') changed = turnDial(s, Number(value));
@@ -132,10 +132,15 @@ export function bootSyzygy() {
   requestAnimationFrame(frame);
 }
 
+export function restartRun(s) {
+  return createRun(s.seed + 1,s.stargazer);
+}
+
 // Reproducible, playable archive checkpoints; these use the ordinary engine and UI.
 // They never save over a player's expedition, and no screenshot-only HTML exists.
 export function checkpoint(name, seed) {
-  const s = createRun(seed);
+  const finale = name === 'finale';
+  const s = createRun(seed,finale ? 'nerissa' : 'aurelia');
   if (name === 'select') return s;
   const final = ['finale','summary'].includes(name);
   const early = name === 'combat';
@@ -143,8 +148,8 @@ export function checkpoint(name, seed) {
   s.act = final || chart ? 3 : early ? 1 : 2;
   s.floor = final ? 15 : early ? 5 : 9;
   s.lane = final ? 0 : early || chart ? 1 : 2;
-  s.maxHp = final || chart ? 84 : early ? 72 : 76;
-  s.hp = final ? 54 : early ? 68 : chart ? 76 : 62;
+  if (!finale) s.maxHp = chart ? 84 : early ? 72 : 76;
+  s.hp = early ? 68 : chart ? 76 : 62;
   s.gold = final ? 320 : early ? 115 : chart ? 210 : 175;
   for (let a = 1; a <= s.act; a++) {
     for (const row of s.map[a-1].slice(0, a === s.act ? s.floor : 15)) {
@@ -176,7 +181,9 @@ export function checkpoint(name, seed) {
   }
   let hand = ['solar-flare','tidal-aegis','orbit-shift','eclipse-prism','sunlance'];
   if (final) {
-    s.relics.push('amber-hour','anchor-rune','ferryman-token');
+    s.relics.push('amber-hour','anchor-rune');
+    gainRelic(s,'ferryman-token');
+    s.hp=54;
     hand = ['solar-eclipse','sunlance','pearl-bastion','spring-tide','astral-reckoning'];
     for (const id of hand) if (id !== 'sunlance') addCard(s,id);
     for (const c of s.deck) c.plus = hand.includes(c.id) || c.uid <= 2;
