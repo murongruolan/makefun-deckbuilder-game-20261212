@@ -1,5 +1,9 @@
+import { bossPool } from './enemies.js';
+
 export function starMap(sd) {
   let seed = (Number(sd) >>> 0) || 1;
+  const mask = seed ^ (seed >>> 3);
+  const bosses = bossPool();
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   return Array.from({ length: 3 }, (_, a) => Array.from({ length: 15 }, (_, f) => {
     return Array.from({ length: f === 14 ? 1 : 3 }, (_, lane) => {
@@ -10,6 +14,7 @@ export function starMap(sd) {
       if (a === 0 && f === 4 && lane === 1) type = 'elite';
       if (a === 1 && f === 8 && lane) type = lane === 1 ? 'forge' : 'elite';
       return { id: `${a + 1}-${f + 1}-${lane}`, act: a + 1, floor: f + 1, lane, type,
+        ...(f === 14 ? {boss:bosses[a + (mask & (1<<a) ? 0 : 3)].id} : {}),
         next: f === 14 ? [] : f === 13 ? [`${a + 1}-15-0`] : [lane, (lane + 1) % 3].map(l => `${a + 1}-${f + 2}-${l}`) };
     });
   }));

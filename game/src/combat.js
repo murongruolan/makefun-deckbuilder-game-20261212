@@ -1,7 +1,7 @@
 import { cardOf, fusionOf, FUSE_PRICE } from './cards.js';
-import { enemyPool, bossPool, makeEnemy, enemyTurn, loseHp, awaken } from './enemies.js';
+import { enemyPool, actBoss, makeEnemy, enemyTurn, loseHp, awaken } from './enemies.js';
 import { buildMap, nextRooms } from './map.js';
-import { RELICS, FORGE, EVENTS, modifiers, draftCards, shopStock } from './relics.js';
+import { RELICS, FORGE, EVENTS, modifiers, draftCards, shopStock, relicOffer } from './relics.js';
 
 export function playCard(s,i){
   if (s.phase !== 'combat' || !Number.isInteger(i) || !s.hand[i]) return false;
@@ -149,9 +149,9 @@ export function drawCards(s, n) {
 
 export function startCombat(s, ids) {
   const m = modifiers(s);
-  const pool = enemyPool().slice((s.act - 1) * 6, s.act * 6);
+  const pool = enemyPool().filter(e => e.act === s.act && e.elite === (s.roomType === 'elite'));
   const index = Math.floor(random(s) * pool.length);
-  const choices = ids || (s.roomType === 'boss' ? [bossPool()[s.act - 1].id] : [pool[index].id, ...(s.floor > 3 ? [pool[(index + 2) % pool.length].id] : [])]);
+  const choices = ids || (s.roomType === 'boss' ? [actBoss(s,s.act).id] : [pool[index].id, ...(s.floor > 3 ? [pool[(index + 2) % pool.length].id] : [])]);
   if (!ids && s.roomType === 'elite' && s.floor >= 5) choices.push(pool[(index + 4) % pool.length].id);
   s.enemies = choices.map(id => makeEnemy(id, s.act, s.roomType === 'elite'));
   if (s.roomType === 'boss') s.enemies[0].phase = 1;
@@ -283,7 +283,7 @@ export function checkOutcome(s) {
   s.gold += (s.roomType === 'boss' ? 65 : s.roomType === 'elite' ? 45 : 25) + (m.rewardGold || 0);
   s.hp = Math.min(s.maxHp, s.hp + 3 + (m.healWin || 0));
   s.phase = 'reward'; s.draft = draftCards(s); s.rewardTaken = false; s.relicTaken = false;
-  s.rewardRelic = RELICS.find(r => !s.relics.includes(r.id))?.id || null;
+  s.rewardRelic = relicOffer(s)?.id || null;
   notice(s, s.roomType === 'boss' ? 'ACT BOSS DEFEATED' : 'VICTORY - THE STARS ARE YOURS', 'victory');
   return true;
 }

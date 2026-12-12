@@ -1,5 +1,5 @@
 import { cardPool, cardOf, cardText, RINGS, fusionOf, FUSE_PRICE } from './cards.js';
-import { intentOf, bossPool } from './enemies.js';
+import { intentOf, actBoss } from './enemies.js';
 import { routes, ROOM_NAMES, ACT_NAMES } from './map.js';
 import { RELICS, EVENTS, starForge as forgeMenu, shopStock } from './relics.js';
 import { cardCost, cardPower, forecast, rewardTarget, aimPreview } from './combat.js';
@@ -244,7 +244,7 @@ function relicIcons(s, limit = 28) {
 }
 
 function mapView(s, preview = false) {
-  const act = shownAct || s.act, boss = bossPool()[act-1];
+  const act = shownAct || s.act, boss = actBoss(s,act);
   const options = routes(s), rows = s.map[act-1];
   const counts = RINGS.map((r,i) => s.deck.filter(c => cardOf(c).ring === i).length);
   const chart = constellation(s,rows,false,!preview);
@@ -266,7 +266,7 @@ function roomModal(s) {
   if (phase === 'forge') return forge(s);
   if (phase === 'merchant') return merchant(s);
   const event = EVENTS[s.eventIndex];
-  return `<section class="event-panel parchment"><div class="eyebrow">ASTRAL EVENT / ${s.eventIndex + 1} OF 12</div>${sigil(3)}<h1>${event.name}</h1><p>${event.story}</p><div class="event-choices">${event.choices.map((c, i) => button('event', c.label, i, 'secondary', s.gold + (c.gold || 0) < 0 || c.offer && !s.relics.includes(c.offer))).join('')}</div></section>`;
+  return `<section class="event-panel parchment"><div class="eyebrow">ASTRAL EVENT / ${s.eventIndex + 1} OF ${EVENTS.length}</div>${sigil(3)}<h1>${event.name}</h1><p>${event.story}</p><div class="event-choices">${event.choices.map((c, i) => button('event', c.label, i, 'secondary', s.gold + (c.gold || 0) < 0 || c.offer && !s.relics.includes(c.offer))).join('')}</div></section>`;
 }
 
 // Normalize stale UIDs after a purchase, then rotate only the requested socket.
@@ -338,7 +338,7 @@ function ledger(s) {
   const chips = deck.map(c => `<span title="${c.name}" aria-label="${c.name}" style="--ring:${RINGS[c.ring].color}">${sigil(c.type)}${c.plus ? '<b>+</b>' : ''}</span>`).join('');
   return `<section class="ledger-panel parchment"><header><div><small>${won ? 'RUN COMPLETE · ACT III BOSS DEFEATED' : 'EXPEDITION ENDED'}</small><h1>GRADE ${s.ledger.grade}</h1><h2>${won ? 'MASTER ASTRONOMER' : 'ANOTHER DAWN AWAITS'}</h2></div>
     <div class="ledger-stats"><div><b>${s.ledger.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${s.ledger.floors}/45</b>FLOORS</div><div><b>${s.stats.syzygies}</b>SYZYGY CHAINS</div></div></header>
-    <div class="trophies">${bossPool().map((boss,i) => `<div class="${s.stats.bosses > i ? 'won' : ''}" style="--ring:${RINGS[i].color}"><i>♛</i><div><small>ACT ${roman[i]} · ${s.stats.bosses > i ? 'DEFEATED' : 'UNBEATEN'}</small><b>${boss.name}</b></div></div>`).join('')}</div>
+    <div class="trophies">${roman.map((act,i) => `<div class="${s.stats.bosses > i ? 'won' : ''}" style="--ring:${RINGS[i].color}"><i>♛</i><div><small>ACT ${act} · ${s.stats.bosses > i ? 'DEFEATED' : 'UNBEATEN'}</small><b>${actBoss(s,i+1).name}</b></div></div>`).join('')}</div>
     <div class="build"><div><h3>FINAL DECK · ${deck.length} <small>${s.stats.forged} FORGED+</small></h3><div class="chips">${chips}</div></div><div><h3>${s.relics.length} RELICS</h3>${relicIcons(s)}</div></div>
     <div class="highlights">
       <div><b>★ MVP CARD</b><strong>${mvp ? `${mvp.name} · ${mvp.damage} DMG` : 'No direct hits'}</strong></div>
@@ -352,7 +352,7 @@ function collection(s) {
   if (overlay === 'map') return `<div class="collection-backdrop" role="dialog" aria-modal="true" aria-label="Star chart preview">${mapView(s, true)}</div>`;
   const list = overlay === 'codex' ? cardPool() : overlay === 'deck' ? s.deck : overlay === 'relics' ? [] : s[overlay] || [];
   const relics = overlay === 'relics';
-  const title = overlay === 'codex' ? '72-CARD CELESTIAL CODEX' : overlay.toUpperCase();
+  const title = overlay === 'codex' ? 'CELESTIAL CODEX' : overlay.toUpperCase();
   const tiles = relics ? RELICS.map(r => {
     const owned = s.relics.includes(r.id);
     return `<article class="${owned ? 'owned' : ''}">${sigil(3)}<h3>${r.name}</h3><p>${r.text}</p><small>${owned ? 'ACQUIRED' : 'UNDISCOVERED'}</small></article>`;

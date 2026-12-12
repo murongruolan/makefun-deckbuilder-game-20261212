@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardPool, cardOf, fusionOf } from '../game/src/cards.js';
-import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn } from '../game/src/enemies.js';
+import { cardPool, cardOf, fusionOf, FUSIONS } from '../game/src/cards.js';
+import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn, actBoss } from '../game/src/enemies.js';
 import { buildMap, nextRooms, routes } from '../game/src/map.js';
-import { RELICS, FORGE, EVENTS, modifiers } from '../game/src/relics.js';
+import { RELICS, FORGE, EVENTS, modifiers, draftCards, relicOffer } from '../game/src/relics.js';
 import * as C from '../game/src/combat.js';
 import { checkpoint } from '../game/src/main.js';
 import { socketIds } from '../game/src/ui.js';
@@ -25,10 +25,13 @@ function conserved(s) {
   for (const r of s.rings) { assert.ok(r.length <= 6); assert.equal(new Set(r.map(t => t.slot)).size, r.length); }
 }
 
-test('content census: 72 unique cards, four 18-card archetypes, 144 variants', () => {
+test('content census: 120 unique cards, 40 per orbit, 120 functional upgrades and three separate fusions', () => {
   const cards = cardPool();
-  assert.equal(cards.length, 72); assert.equal(new Set(cards.map(c => c.id)).size, 72);
-  for (let type = 0; type < 4; type++) assert.equal(cards.filter(c => c.type === type).length, 18);
+  assert.equal(cards.length, 120); assert.equal(new Set(cards.map(c => c.id)).size, 120);
+  assert.equal(new Set(cards.map(c => c.name)).size,120);
+  assert.equal(FUSIONS.length,3);
+  for (let type = 0; type < 4; type++) assert.equal(cards.filter(c => c.type === type).length, [40,22,40,18][type]);
+  for (let ring=0;ring<3;ring++) assert.equal(cards.filter(c=>c.ring===ring).length,40);
   for (const c of cards) {
     const p = cardOf(c.id + '+');
     assert.ok(p.plus && p.name.endsWith('+'));
@@ -95,8 +98,9 @@ test('Burn, Ward, Frail, Focus and Flux each affect the decisive branch', () => 
   const damage = s.enemies[0].hp; C.rotateRings(s); assert.equal(s.flux, 0); assert.equal(damage - s.enemies[0].hp, 50);
 });
 
-test('all 18 constructs and 3 bosses have deterministic complete intent cycles', () => {
-  assert.equal(enemyPool().length, 18); assert.equal(bossPool().length, 3);
+test('all 30 constructs and 6 bosses have deterministic complete intent cycles', () => {
+  assert.equal(enemyPool().length, 30); assert.equal(bossPool().length, 6);
+  assert.equal(new Set([...enemyPool(),...bossPool()].map(e=>e.id)).size,36);
   const kinds = new Set();
   for (const spec of [...enemyPool(), ...bossPool()]) {
     const s = arena(); s.hp = s.maxHp = 10000; s.enemies = [makeEnemy(spec.id, 2)];
@@ -108,12 +112,14 @@ test('all 18 constructs and 3 bosses have deterministic complete intent cycles',
   assert.equal(kinds.size, 5);
 });
 
-test('all 28 relics and all 16 forge transactions are functional and atomic', () => {
-  assert.equal(RELICS.length, 28); assert.equal(FORGE.length, 16);
+test('all 50 relics and all 16 forge transactions are functional and atomic', () => {
+  assert.equal(RELICS.length, 50); assert.equal(FORGE.length, 16);
+  assert.equal(new Set(RELICS.map(r=>r.id)).size,50);
   for (const r of RELICS) {
     const s = C.createRun(); s.relics = [];
     assert.equal(C.gainRelic(s, r.id), true); assert.equal(C.gainRelic(s, r.id), false);
     assert.equal(modifiers(s)[r.key], r.value);
+    if (r.extra) assert.equal(modifiers(s)[r.extra[0]], r.extra[1]);
   }
   for (const u of FORGE) {
     const s = C.createRun(); s.phase = 'forge'; s.gold = 1000; s.hp = 20;
@@ -124,15 +130,69 @@ test('all 28 relics and all 16 forge transactions are functional and atomic', ()
   }
 });
 
-test('three-card draft, relic claim, merchant stock and 12 two-choice events', () => {
+test('all 120 cards and 50 relics can be offered in ordinary play', () => {
+  const cards = new Set(), relics = new Set();
+  for (let seed=1;seed<=120;seed++) {
+    const s = C.createRun(seed); s.floor=1;
+    s.relics = ['brass-sextant'];
+    draftCards(s).forEach(c=>cards.add(c.id));
+    relics.add(relicOffer(s).id);
+    s.relics=[]; relics.add(relicOffer(s).id);
+  }
+  assert.equal(cards.size,120); assert.equal(relics.size,50);
+});
+
+test('each act fields seven regular opponents and three distinct elite opponents in their own rooms', () => {
+  const seen = new Set();
+  for (let act=1;act<=3;act++) for (const type of ['combat','elite']) {
+    const elite = type==='elite';
+    const pool = enemyPool().filter(e=>e.act===act && e.elite===elite);
+    assert.equal(pool.length,elite ? 3 : 7);
+    for (let seed=1;seed<65536;seed+=2048) {
+      const s=C.createRun(seed);
+      Object.assign(s,{act,floor:7,roomType:type});
+      C.startCombat(s);
+      assert.equal(new Set(s.enemies.map(e=>e.id)).size,elite ? 3 : 2);
+      for (const e of s.enemies) {
+        assert.equal(e.elite,elite); assert.equal(e.act,act); seen.add(e.id);
+      }
+    }
+  }
+  assert.equal(seen.size,30);
+});
+
+test('each seeded map binds one of two bosses per act to previews, both phases and victory', () => {
+  const seen = new Set(), crests = new Set();
+  for (let seed=1;seed<=8;seed++) for (let act=1;act<=3;act++) {
+    const s=C.createRun(seed);
+    const spec=actBoss(s,act);
+    assert.equal(spec.act,act);
+    assert.equal(buildMap(seed)[act-1][14][0].boss,spec.id);
+    Object.assign(s,{phase:'map',act,floor:14});
+    assert.ok(C.enterRoom(s,act+'-15-0'));
+    const b=s.enemies[0];
+    assert.equal(b.id,spec.id); assert.equal(b.phase,1);
+    b.hp=b.maxHp/2; C.checkOutcome(s);
+    assert.equal(b.phase,2); assert.equal(s.enemies[1],b);
+    assert.deepEqual(s.enemies.map(e=>e.id),['pylon',b.id,'pylon']);
+    assert.ok(b.block>0 && b.strength>0 && b.corona);
+    seen.add(b.id); crests.add(b.corona);
+    b.hp=0; assert.ok(C.checkOutcome(s)); assert.equal(s.stats.bosses,1);
+  }
+  assert.equal(seen.size,6); assert.equal(crests.size,6);
+});
+
+test('three-card draft, relic claim, merchant stock and 20 two-choice events', () => {
   const s = arena(); s.enemies.forEach(e => { e.hp = 0; }); C.checkOutcome(s);
   assert.equal(s.draft.length, 3); assert.equal(new Set(s.draft.map(c => c.id)).size, 3);
   const n = s.deck.length; assert.ok(C.takeReward(s, 1)); assert.equal(s.deck.length, n + 1); assert.equal(C.takeReward(s, 0), false);
   assert.ok(C.takeRelic(s)); assert.equal(C.takeRelic(s), false);
   s.phase = 'merchant'; s.gold = 1000;
   for (const kind of ['card', 'relic', 'heal', 'remove']) { assert.ok(C.buyItem(s, kind)); assert.equal(C.buyItem(s, kind), false); }
-  assert.equal(EVENTS.length, 12);
-  for (let index = 0; index < 12; index++) for (let choice = 0; choice < 2; choice++) {
+  assert.equal(EVENTS.length, 20);
+  assert.equal(new Set(EVENTS.map(e=>e.name)).size,20);
+  for (let index = 0; index < 20; index++) for (let choice = 0; choice < 2; choice++) {
+    assert.equal(EVENTS[index].choices.length,2);
     const e = C.createRun(); e.phase = 'event'; e.eventIndex = index; e.gold = 100;
     assert.ok(C.chooseEvent(e, choice)); assert.equal(e.phase, 'map');
   }
@@ -140,6 +200,7 @@ test('three-card draft, relic claim, merchant stock and 12 two-choice events', (
 
 test('seeded 3-act map: every branch reaches its boss; all six room types', () => {
   const map = buildMap(83); assert.deepEqual(map, buildMap(83)); assert.notDeepEqual(map, buildMap(84));
+  assert.equal(map.length,3);
   const types = new Set();
   for (const act of map) {
     assert.equal(act.length, 15); assert.equal(act[14].length, 1);

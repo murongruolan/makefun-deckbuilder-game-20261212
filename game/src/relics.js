@@ -1,73 +1,109 @@
-import { cardPool } from './cards.js';
+import { cardPool, slug } from './cards.js';
 
 export function starForge(s) {
   return FORGE.map(u => ({ ...u, owned: s.upgrades.includes(u.id), affordable: s.gold >= u.cost }));
 }
 
 export const RELICS = [
-  { id: 'brass-sextant', name: 'Brass Sextant', text: 'Syzygy deals +6 damage.', key: 'combo', value: 6 },
-  { id: 'sun-heart', name: 'Sun Heart', text: 'Solar hits deal +2 damage.', key: 'solar', value: 2 },
-  { id: 'moon-thread', name: 'Moon Thread', text: 'Chain hits deal +2 damage.', key: 'chain', value: 2 },
-  { id: 'tidal-pearl', name: 'Tidal Pearl', text: 'Tide cards grant +3 block.', key: 'tide', value: 3 },
-  { id: 'copper-lung', name: 'Copper Lung', text: '+1 opening energy.', key: 'openingEnergy', value: 1 },
-  { id: 'ivory-lens', name: 'Ivory Lens', text: '+1 opening draw.', key: 'openingDraw', value: 1 },
-  { id: 'ember-quill', name: 'Ember Quill', text: 'Applied Burn +1.', key: 'burn', value: 1 },
-  { id: 'ward-keel', name: 'Ward Keel', text: 'Start combat with 8 Ward.', key: 'startWard', value: 8 },
-  { id: 'golden-shell', name: 'Golden Shell', text: 'Start combat with 10 block.', key: 'startBlock', value: 10 },
-  { id: 'pocket-star', name: 'Pocket Star', text: '+1 Focus at combat start.', key: 'startFocus', value: 1 },
-  { id: 'flux-coil', name: 'Flux Coil', text: '+2 Flux at combat start.', key: 'startFlux', value: 2 },
-  { id: 'gilded-purse', name: 'Gilded Purse', text: 'Win rewards +12 gold.', key: 'rewardGold', value: 12 },
-  { id: 'living-brass', name: 'Living Brass', text: 'Recover 4 HP after combat.', key: 'healWin', value: 4 },
-  { id: 'anchor-rune', name: 'Anchor Rune', text: 'Gain 3 block every turn.', key: 'turnBlock', value: 3 },
-  { id: 'glass-ephemeris', name: 'Glass Ephemeris', text: 'Draw 1 more card each turn.', key: 'turnDraw', value: 1 },
-  { id: 'solar-crown', name: 'Solar Crown', text: 'Syzygy gains +6 Ward.', key: 'comboWard', value: 6 },
-  { id: 'eclipse-crown', name: 'Eclipse Crown', text: 'Syzygy draws +1 card.', key: 'comboDraw', value: 1 },
-  { id: 'ferryman-token', name: 'Ferryman Token', text: 'Raise max HP by 8.', key: 'maxHp', value: 8 },
-  { id: 'hollow-sun', name: 'Hollow Sun', text: '+3 damage, -1 opening block.', key: 'damage', value: 3 },
-  { id: 'sea-clock', name: 'Sea Clock', text: '+2 block from all cards.', key: 'block', value: 2 },
-  { id: 'prism-feather', name: 'Prism Feather', text: 'First card each turn costs 1 less.', key: 'discount', value: 1 },
-  { id: 'amber-hour', name: 'Amber Hour', text: '+1 energy each turn.', key: 'energy', value: 1 },
-  { id: 'silver-nadir', name: 'Silver Nadir', text: '+2 Focus on each Syzygy.', key: 'comboFocus', value: 2 },
-  { id: 'clockwork-root', name: 'Clockwork Root', text: 'Recover 2 HP each turn.', key: 'turnHeal', value: 2 },
-  { id: 'thorn-of-light', name: 'Thorn of Light', text: 'Frail applied lasts +1 turn.', key: 'frail', value: 1 },
-  { id: 'aurora-vial', name: 'Aurora Vial', text: 'Gain 4 Ward each turn.', key: 'turnWard', value: 4 },
-  { id: 'brass-mnemonic', name: 'Brass Mnemonic', text: '+2 hand limit. Copy 5 opening cards into discard as temporary echoes.', key: 'handLimit', value: 2 },
-  { id: 'world-axis', name: 'World Axis', text: 'Syzygy +10 damage and +1 draw.', key: 'combo', value: 10, extra: ['comboDraw', 1] }
-];
+  ['Brass Sextant','combo',6,'Syzygy deals +6 damage.'],
+  ['Sun Heart','solar',2,'+2 Solar damage'],
+  ['Moon Thread','chain',2,'+2 Eclipse damage'],
+  ['Tidal Pearl','tide',3,'+3 Tide block'],
+  ['Copper Lung','openingEnergy',1,'+1 opening energy'],
+  ['Ivory Lens','openingDraw',1,'+1 opening draw'],
+  ['Ember Quill','burn',1,'Applied Burn +1'],
+  ['Ward Keel','startWard',8,'Start with 8 Ward'],
+  ['Golden Shell','startBlock',10,'Start with 10 block'],
+  ['Pocket Star','startFocus',1,'Start with 1 Focus'],
+  ['Flux Coil','startFlux',2,'Start with 2 Flux'],
+  ['Gilded Purse','rewardGold',12,'+12 gold per win'],
+  ['Living Brass','healWin',4,'Heal 4 HP per win'],
+  ['Anchor Rune','turnBlock',3,'3 block per turn'],
+  ['Glass Ephemeris','turnDraw',1,'Draw +1 per turn'],
+  ['Solar Crown','comboWard',6,'Syzygy grants +6 Ward'],
+  ['Eclipse Crown','comboDraw',1,'Syzygy draws +1'],
+  ['Ferryman Token','maxHp',8,'+8 max HP'],
+  ['Hollow Sun','damage',3,'+3 damage, -1 opening block'],
+  ['Sea Clock','block',2,'+2 on block cards'],
+  ['Prism Feather','discount',1,'First card costs 1 less each turn'],
+  ['Amber Hour','energy',1,'+1 energy each turn'],
+  ['Silver Nadir','comboFocus',2,'Syzygy grants +2 Focus'],
+  ['Clockwork Root','turnHeal',2,'Heal 2 HP per turn'],
+  ['Thorn of Light','frail',1,'Applied Frail +1'],
+  ['Aurora Vial','turnWard',4,'4 Ward per turn'],
+  ['Brass Mnemonic','handLimit',2,'+2 hand limit. Five opening echoes in discard.'],
+  ['World Axis','combo',10,'Syzygy: +10 damage, +1 draw',['comboDraw',1]],
+  ['Garnet Dial','solar',1,'+1 Solar damage and Burn',['burn',1]],
+  ['Dusk Loom','chain',1,'+1 Eclipse damage and Frail',['frail',1]],
+  ['Opal Float','tide',2,'+2 Tide block, start with 4 Ward',['startWard',4]],
+  ['Iron Quasar','combo',4,'Syzygy: +4 damage and Ward',['comboWard',4]],
+  ['Copper Husk','startBlock',6,'Start with 6 block and 6 Ward',['startWard',6]],
+  ['Spirit Oar','healWin',2,'Win: heal 2 HP, gain 9 gold',['rewardGold',9]],
+  ['Blue Almanac','openingDraw',2,'Draw 2 more at the start'],
+  ['Tuning Pearl','startFlux',4,'Start with 4 Flux'],
+  ['Starlit Nail','damage',1,'+1 damage and block',['block',1]],
+  ['Ebb Chalice','turnHeal',1,'Each turn: heal 1, +2 Ward',['turnWard',2]],
+  ['Moon Scar','chain',3,'+3 Eclipse damage'],
+  ['Noon Ash','burn',2,'Applied Burn +2'],
+  ['Velvet Key','openingEnergy',1,'Start with +1 energy and draw',['openingDraw',1]],
+  ['Sky Scaffold','comboWard',10,'Syzygy grants +10 Ward'],
+  ['Keystone Bell','turnBlock',5,'5 block per turn'],
+  ['Opal Twig','maxHp',6,'+6 max HP'],
+  ['Twin Fires','solar',3,'+3 Solar damage'],
+  ['Salt Atlas','tide',4,'+4 Tide block'],
+  ['Void Candle','startFocus',2,'Start with 2 Focus'],
+  ['Quartz Seed','startWard',14,'Start with 14 Ward'],
+  ['Sunken Mint','rewardGold',18,'+18 gold per win'],
+  ['Arc Compass','comboFocus',1,'Syzygy: +1 Focus, +5 damage',['combo',5]]
+].map(([name,key,value,text,extra]) => ({id:slug(name),name,key,value,text,extra}));
 
 export const FORGE = [
-  { id: 'star-etch', name: 'Star Etch', text: 'Forge a card into its + version.', cost: 35, key: 'card', value: 1 },
-  { id: 'twin-etch', name: 'Twin Etch', text: 'Forge two unupgraded cards.', cost: 65, key: 'card', value: 2 },
-  { id: 'solar-temper', name: 'Solar Temper', text: 'Solar damage +2 for this run.', cost: 55, key: 'solar', value: 2 },
-  { id: 'chain-cut', name: 'Chain Cut', text: 'Eclipse damage +2.', cost: 55, key: 'chain', value: 2 },
-  { id: 'tide-laminate', name: 'Tide Laminate', text: 'Tide block +3.', cost: 45, key: 'tide', value: 3 },
-  { id: 'meridian-tune', name: 'Meridian Tune', text: 'Syzygy damage +8.', cost: 70, key: 'combo', value: 8 },
-  { id: 'ward-plating', name: 'Ward Plating', text: 'Start with 10 Ward.', cost: 50, key: 'startWard', value: 10 },
-  { id: 'focus-lens', name: 'Focus Lens', text: 'Start with 2 Focus.', cost: 65, key: 'startFocus', value: 2 },
-  { id: 'flux-bearing', name: 'Flux Bearing', text: 'Start with 3 Flux.', cost: 40, key: 'startFlux', value: 3 },
-  { id: 'deep-reserve', name: 'Deep Reserve', text: 'Max HP +12. Recover 12 HP.', cost: 60, key: 'maxHp', value: 12 },
-  { id: 'wound-seal', name: 'Wound Seal', text: 'Recover 24 HP.', cost: 30, key: 'heal', value: 24 },
-  { id: 'opening-spring', name: 'Opening Spring', text: 'Opening energy +1.', cost: 60, key: 'openingEnergy', value: 1 },
-  { id: 'extra-leaf', name: 'Extra Leaf', text: 'Draw +1 each turn.', cost: 85, key: 'turnDraw', value: 1 },
-  { id: 'solar-fuel', name: 'Solar Fuel', text: 'Applied Burn +2.', cost: 50, key: 'burn', value: 2 },
-  { id: 'conjunction-seal', name: 'Conjunction Seal', text: 'Syzygy Ward +8.', cost: 50, key: 'comboWard', value: 8 },
-  { id: 'enduring-keel', name: 'Enduring Keel', text: 'Gain 4 block each turn.', cost: 60, key: 'turnBlock', value: 4 }
-];
+  ['Star Etch',35,'card',1,'Forge one card.'],
+  ['Twin Etch',65,'card',2,'Forge two cards.'],
+  ['Solar Temper',55,'solar',2,'Solar damage +2.'],
+  ['Chain Cut',55,'chain',2,'Eclipse damage +2.'],
+  ['Tide Laminate',45,'tide',3,'Tide block +3.'],
+  ['Meridian Tune',70,'combo',8,'Syzygy damage +8.'],
+  ['Ward Plating',50,'startWard',10,'Start with 10 Ward.'],
+  ['Focus Lens',65,'startFocus',2,'Start with 2 Focus.'],
+  ['Flux Bearing',40,'startFlux',3,'Start with 3 Flux.'],
+  ['Deep Reserve',60,'maxHp',12,'Max HP +12. Heal 12.'],
+  ['Wound Seal',30,'heal',24,'Recover 24 HP.'],
+  ['Opening Spring',60,'openingEnergy',1,'Opening energy +1.'],
+  ['Extra Leaf',85,'turnDraw',1,'Draw +1 each turn.'],
+  ['Solar Fuel',50,'burn',2,'Applied Burn +2.'],
+  ['Conjunction Seal',50,'comboWard',8,'Syzygy Ward +8.'],
+  ['Enduring Keel',60,'turnBlock',4,'4 block each turn.']
+].map(([name,cost,key,value,text]) => ({id:slug(name),name,cost,key,value,text}));
 
 export const EVENTS = [
-  { name: 'The Brass Orchard', story: 'A mechanical tree bears a single luminous fruit.', choices: [{ label: 'Harvest: +8 max HP', hp: 8 }, { label: 'Sell the fruit: +35 gold', gold: 35 }] },
-  { name: 'Letters from Tomorrow', story: 'Your own handwriting marks a chart you have not drawn.', choices: [{ label: 'Study it: forge a card', forge: 1 }, { label: 'Burn it: heal 16 HP', heal: 16 }] },
-  { name: 'The Tidal Archive', story: 'A drowned observatory remembers every star.', choices: [{ label: 'Retrieve Tidal Aegis', card: 'tidal-aegis' }, { label: 'Recover the purse: +40 gold', gold: 40 }] },
-  { name: 'The Unwound Bell', story: 'Its last note waits inside a copper spring.', choices: [{ label: 'Rewind: heal 20 HP', heal: 20 }, { label: 'Keep its heart: relic, lose 8 HP', relic: true, hurt: 8 }] },
-  { name: 'A Second Shadow', story: 'Your shadow offers a bargain written in moonlight.', choices: [{ label: 'Accept Eclipse Prism', card: 'eclipse-prism' }, { label: 'Trade Brass Sextant for +4 max HP', offer:'brass-sextant', hp:4 }] },
-  { name: 'The Ivory Cartographer', story: 'A stranger charts the spaces between your choices.', choices: [{ label: 'Study: 20 gold, forge 2', gold: -20, forge: 2 }, { label: 'Share supper: heal 12 HP', heal: 12 }] },
-  { name: 'The Sleeping Furnace', story: 'A sun no larger than a coin glows in its mouth.', choices: [{ label: 'Temper a card', forge: 1 }, { label: 'Take Solar Flare', card: 'solar-flare' }] },
-  { name: 'The Lost Meridian', story: 'The road bends toward a star that should not exist.', choices: [{ label: 'Follow: relic, lose 12 HP', relic: true, hurt: 12 }, { label: 'Stay the course: +25 gold', gold: 25 }] },
-  { name: 'Constellation Well', story: 'Your reflection wears a crown of brass.', choices: [{ label: 'Drink: +6 max HP', hp: 6 }, { label: 'Make a wish: heal 18 HP', heal: 18 }] },
-  { name: 'The Gearwright', story: 'An old automaton holds out two open hands.', choices: [{ label: 'Left: Orbit Shift+', card: 'orbit-shift+' }, { label: 'Right: forge a card', forge: 1 }] },
-  { name: 'Moon Market Afterglow', story: 'One last stall remains beneath the closing dome.', choices: [{ label: 'Spend 30 gold: random relic', gold: -30, relic: true }, { label: 'Find loose change: +20 gold', gold: 20 }] },
-  { name: 'The Quiet Syzygy', story: 'Three wandering lights pause in perfect alignment.', choices: [{ label: 'Remember: Three Body', card: 'three-body' }, { label: 'Rest: heal 22 HP', heal: 22 }] }
-];
+  ['The Brass Orchard','A mechanical tree bears one luminous fruit.','Harvest: +8 max HP',{hp:8},'Sell: +35 gold',{gold:35}],
+  ['Letters from Tomorrow','Your handwriting marks an uncharted road.','Study: forge a card',{forge:1},'Burn: heal 16',{heal:16}],
+  ['The Tidal Archive','A drowned dome remembers every star.','Retrieve Tidal Aegis',{card:'tidal-aegis'},'Recover 40 gold',{gold:40}],
+  ['The Unwound Bell','Its last note waits inside a spring.','Rewind: heal 20',{heal:20},'Relic, lose 8 HP',{relic:true,hurt:8}],
+  ['A Second Shadow','Your shadow offers a bargain.','Accept Eclipse Prism',{card:'eclipse-prism'},'Trade Brass Sextant for +4 max HP',{offer:'brass-sextant',hp:4}],
+  ['Ivory Cartographer','A stranger maps your choices.','Pay 20 gold: forge 2',{gold:-20,forge:2},'Supper: heal 12',{heal:12}],
+  ['Sleeping Furnace','A coin-sized sun glows in its mouth.','Temper: forge one',{forge:1},'Take Solar Flare',{card:'solar-flare'}],
+  ['Lost Meridian','The road bends toward a missing star.','Relic, lose 12 HP',{relic:true,hurt:12},'Stay: +25 gold',{gold:25}],
+  ['Constellation Well','Your reflection wears a crown of brass.','Drink: +6 max HP',{hp:6},'Wish: heal 18',{heal:18}],
+  ['The Gearwright','A smith holds out two open hands.','Left: Orbit Shift+',{card:'orbit-shift+'},'Right: forge one',{forge:1}],
+  ['Moon Market','One stall remains under the dome.','Pay 30 gold: relic',{gold:-30,relic:true},'Find 20 gold',{gold:20}],
+  ['The Quiet Syzygy','Three lights pause in perfect alignment.','Take Three Body',{card:'three-body'},'Rest: heal 22',{heal:22}],
+  ['Sunken Choir','A hymn stirs the black water.','Take Tidal Choir',{card:'tidal-choir'},'Salvage: +28 gold',{gold:28}],
+  ['Daystar Foundry','A mill strikes stars into coins.','Forge 2, lose 6 HP',{forge:2,hurt:6},'Take Daystar Mill',{card:'daystar-mill'}],
+  ['The Hollow Mast','An abandoned skiff drifts past.','Heal 10 and gain 15 gold',{heal:10,gold:15},'Take Keel Clock+',{card:'keel-clock+'}],
+  ['Lunar Twins','Two moons claim the same sky.','Take Twin Moons',{card:'twin-moons'},'Pay 32 gold: +8 max HP',{gold:-32,hp:8}],
+  ['The Hour Thief','A magpie steals the minute hand.','Chase: lose 5 HP, +55 gold',{hurt:5,gold:55},'Wait: heal 14',{heal:14}],
+  ['Crystal Nest','A phoenix guards an empty shell.','Take Torch Finch+',{card:'torch-finch+'},'Trade 45 gold: relic',{relic:true,gold:-45}],
+  ['Violet Rain','Comets pour through a cracked lens.','Take Veil Chime+',{card:'veil-chime+'},'Mend: heal 8, forge 1',{heal:8,forge:1}],
+  ['Pole Star','One fixed point in a sea of motion.','Take Ray Compass',{card:'ray-compass'},'Rest: +4 max HP, heal 8',{hp:4,heal:8}]
+].map(([name,story,left,a,right,b]) => ({name,story,choices:[{label:left,...a},{label:right,...b}]}));
+
+export function relicOffer(s) {
+  const pool = RELICS.filter(r => !s.relics.includes(r.id));
+  if (pool[0]?.id === 'brass-sextant') return pool[0];
+  return pool[(s.seed + s.act*19 + s.floor*7) % pool.length];
+}
 
 export function modifiers(s) {
   const result = {};
@@ -89,5 +125,5 @@ export function draftCards(s) {
 
 export function shopStock(s) {
   return { cards: draftCards(s).map((c, i) => ({ ...c, price: [35, 45, 50][i] })),
-    relic: RELICS.find(r => !s.relics.includes(r.id)), relicPrice: 80, healPrice: 25, removePrice: 40 };
+    relic: relicOffer(s), relicPrice: 80, healPrice: 25, removePrice: 40 };
 }
