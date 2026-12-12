@@ -1,4 +1,4 @@
-import { cardOf } from './cards.js';
+import { cardOf, fusionOf, FUSE_PRICE } from './cards.js';
 import { enemyPool, bossPool, makeEnemy, enemyTurn } from './enemies.js';
 import { buildMap, nextRooms } from './map.js';
 import { RELICS, FORGE, EVENTS, modifiers, draftCards, shopStock } from './relics.js';
@@ -18,7 +18,9 @@ export function playCard(s,i){
   (c.exhaust ? s.exhaust : s.discard).push(ref);
   s.cardsPlayed++;
   s.stats.cardsPlayed++;
-  const origin = slotToken(s, c.ring, c.id);
+  // A fusion brings both of its orbits straight to gold. A third fresh gem can join.
+  const origin = slotToken(s, c.ring, c.id, c.fused);
+  if (c.fused) slotToken(s, c.orbits.find(r => r !== c.ring), c.id, true);
   const victims = c.ring === 1 || c.all ? s.enemies.filter(e => e.hp > 0) : [target];
   const strikes = [];
   for (const e of victims) {
@@ -30,6 +32,8 @@ export function playCard(s,i){
     e.burn += power.burn;
     if (c.frail) e.frail += c.frail + (m.frail || 0);
   }
+  const direct = strikes.reduce((total, hit) => total + hit.dealt, 0);
+  if (direct > (s.stats.mvp?.damage || 0)) s.stats.mvp = { name:c.name, damage:direct };
   const block = power.block;
   s.block += block;
   s.ward += c.ward || 0;
@@ -77,6 +81,21 @@ export function cardPower(s, c) {
 
 function hitPower(e, damage) {
   return Math.round(damage * (e?.frail > 0 ? 1.25 : 1));
+}
+
+// Resolve exactly one play, including triggered shifts, without advancing the live RNG.
+export function aimPreview(s, i) {
+  const index = s.enemies[s.target]?.hp ? s.target : s.enemies.findIndex(e => e.hp > 0);
+  const before = s.enemies[index];
+  if (!before) return null;
+  const next = structuredClone(s);
+  if (!playCard(next, i)) return null;
+  const after = next.enemies[index];
+  const hits = next.fx.filter(f => f.id > s.revision).flatMap(f => f.strikes || []).filter(h => h.index === index);
+  if (!hits.length) return null;
+  const blocked = before.block - after.block;
+  const damage = hits.reduce((sum,h) => sum + h.dealt,0) - blocked;
+  return { index, damage, blocked, lethal:after.hp === 0, burn:after.burn-before.burn, frail:after.frail-before.frail };
 }
 
 export function forecast(s) {
@@ -135,6 +154,7 @@ export function startCombat(s, ids) {
   if (!ids && s.roomType === 'elite' && s.floor >= 7) choices.push(pool[(index + 4) % pool.length].id);
   s.enemies = choices.map(id => makeEnemy(id, s.act, s.roomType === 'elite'));
   s.phase = 'combat'; s.target = 0; s.turn = 1; s.cardsPlayed = 0; s.tideDraw = false;
+  s.damageAtEntry = s.stats.damageTaken;
   s.block = Math.max(0, (m.startBlock || 0) - (s.relics.includes('hollow-sun') ? 1 : 0));
   s.ward = m.startWard || 0; s.focus = m.startFocus || 0; s.flux = m.startFlux || 0;
   s.burn = 0; s.frail = 0; s.jam = 0; s.maxEnergy = 3 + (m.energy || 0); s.energy = s.maxEnergy + (m.openingEnergy || 0);
@@ -144,11 +164,15 @@ export function startCombat(s, ids) {
   notice(s, s.roomType === 'boss' ? 'ACT BOSS AWAKENS' : 'YOUR TURN - CHART YOUR ORBIT', 'start');
 }
 
-export function slotToken(s, ring, id) {
+export function slotToken(s, ring, id, onGold = false) {
   const tokens = s.rings[ring];
-  let slot = s.bearing;
+  let slot = onGold ? 0 : s.bearing;
   for (let n = 0; n < 6 && tokens.some(t => t.slot === slot); n++) slot = (slot + 1) % 6;
   if (tokens.length >= 6) tokens.splice(tokens.findIndex(t => t.slot === slot), 1);
+  if (onGold && slot !== 0) {
+    tokens.find(t => t.slot === 0).slot = slot;
+    slot = 0;
+  }
   tokens.push({ id, slot, uid: ++s.uid, spent: false });
   return tokens.at(-1);
 }
@@ -191,6 +215,8 @@ export function resolveSyzygy(s) {
   s.ward += ward; s.focus += m.comboFocus || 0; s.flux = 0;
   drawCards(s, draw);
   s.stats.syzygies++;
+  const burst = strikes.reduce((total, hit) => total + hit.dealt, 0);
+  if (burst > (s.stats.peak?.damage || 0)) s.stats.peak = { multiplier, damage:burst };
   notice(s, `SYZYGY CHAIN -${damage} ALL!`, 'syzygy', { ward, draw, triple, multiplier, damage, strikes, orbits: aligned.map(a => a.r) });
   return true;
 }
@@ -235,7 +261,11 @@ export function checkOutcome(s) {
   }
   const m = modifiers(s);
   s.stats.kills += s.enemies.length;
-  if (s.roomType === 'boss') s.stats.bosses++;
+  if (s.roomType === 'boss') {
+    s.stats.bosses++;
+    const loss = s.stats.damageTaken - s.damageAtEntry;
+    if (loss <= (s.stats.bestBoss?.loss ?? Infinity)) s.stats.bestBoss = { act:s.act, loss };
+  }
   s.gold += (s.roomType === 'boss' ? 65 : s.roomType === 'elite' ? 45 : 25) + (m.rewardGold || 0);
   s.hp = Math.min(s.maxHp, s.hp + 3 + (m.healWin || 0));
   s.phase = 'reward'; s.draft = draftCards(s); s.rewardTaken = false; s.relicTaken = false;
@@ -287,6 +317,18 @@ export function forgeCard(s, uid) {
 
 export function rewardTarget(s) {
   return s.deck.find(c => c.id === 'strike' && !c.plus) || s.deck.find(c => !c.plus);
+}
+
+export function fuseCards(s, a, b) {
+  if (!['reward','forge'].includes(s.phase) || s.gold < FUSE_PRICE || s.deck.length <= 5) return false;
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false;
+  const result = fusionOf(s.deck.find(c => c.uid === a), s.deck.find(c => c.uid === b));
+  if (!result) return false;
+  s.deck = s.deck.filter(c => c.uid !== a && c.uid !== b);
+  s.gold -= FUSE_PRICE;
+  addCard(s, result.id);
+  notice(s, `${result.name.toUpperCase()} FUSED`, 'forge', { fusion:result.id });
+  return true;
 }
 
 export function buyUpgrade(s, id, uid) {

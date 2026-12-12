@@ -12,7 +12,7 @@ Play a card to place a token on its orbit; turn the rings to align two or three 
 Run `node serve.ts`, then open `http://127.0.0.1:8080` in a desktop browser. No install, CDN, account, network service, downloaded art, or external font is needed. The vendored rendering library is local; every construct, token, engraving, card sigil and sound is procedural.
 
 - **Space:** embark or begin another expedition.
-- **Click / 1–9:** play a card. Click an enemy to choose its target.
+- **Click / 1–9:** play a card. Click an enemy to choose its target. Hover or keyboard-focus a hand card to aim it without spending energy.
 - **Q / W / A / S:** spend one energy to tick Zenith, Eclipse, Tide or all three clockwise. The four brass dial buttons do the same thing.
 - **E:** end turn. Discard your hand, rotate all rings for free, resolve Syzygy, resolve telegraphed intents, then draw. The **TAKE** panel forecasts actual HP damage before healing, not the sum of the attack labels.
 - **Sockets 1–6:** choose the insertion bearing. Socket 6 reaches the meridian on the next clockwise tick.
@@ -23,7 +23,7 @@ Run `node serve.ts`, then open `http://127.0.0.1:8080` in a desktop browser. No 
 
 ## The three orbits
 
-The hand shows effective values **before** you play. A gold ring label means the orbit already has a gem on the meridian; the gold number includes its active modifier. Damage is shown per hit against the selected target, before the enemy spends block. A blue dome appears around the astronomer while block remains.
+The hand shows effective values **before** you play. A gold ring label means the orbit already has a gem on the meridian; the gold number includes its active modifier. Damage on the card is per hit against the selected target, before block. The dotted arc shows the whole play against that target after block, including multi-hits and immediate Syzygies. It shows overkill and marks **LETHAL** only for a kill now, not a possible Burn tick next turn. A blue dome appears around the astronomer while block remains.
 
 | Orbit | Immediate card effect | Extra while on the meridian |
 | --- | --- | --- |
@@ -44,6 +44,20 @@ Three seeded, branching 15-floor acts lead to **Chrono Seraph (160 HP)**, **Ecli
 From floor seven onward, elite rooms field three constructs. **+Forge Preview** compares the printed base and forged stats without spending gold. Drafting grants the named version, not a free upgrade. The reward screen's separate **Star Etch** offer targets the exact deck card shown, preferring an unmodified Strike. The final ledger groups your cards by archetype, marks forged cards with a plus, and shows relics and defeated bosses.
 
 Content is authored as 72 individual effect vectors across four 18-card archetypes, each with a stronger `+` version; 18 ordinary constructs plus 3 bosses; 28 individually functional relics; and 16 forge upgrades. No copyrighted game setting, character or borrowed commercial game identity is used.
+
+## Constellation Fusion
+
+At a victory reward or Star Forge, select two owned, unfused cards on different rings. **Fuse** spends 40 gold and permanently trades those exact cards for a two-energy constellation. You must keep at least five cards. These three finished cards are outside the draft pool and cannot be etched or fused again.
+
+| Rings | Result | Printed effects before relics and orbit bonuses |
+| --- | --- | --- |
+| Zenith + Eclipse | Solar Eclipse+ | 24 damage to all, 3 Burn |
+| Zenith + Tide | Dawn Tide+ | 20 Zenith damage including the basic double, 14 block, draw 1 |
+| Eclipse + Tide | Lunar Veil+ | 14 damage to all, 12 block |
+
+The finished card applies its primary orbit's usual modifiers, then puts **both** tokens directly on gold. This triggers a pair or, with a third fresh gem waiting, a triple. The reward profile counts each card once by its primary orbit and separates ordinary upgrades from fusions.
+
+**Run highlights:** MVP is the largest sum of direct hits from one card, excluding Syzygy and delayed Burn. Peak Syzygy sums hits on living enemies from a single alignment. Both use the combat impact numbers, before block and including overkill. Best Play compares actual HP damage taken against defeated bosses before healing, preferring the later boss on a tie.
 
 ## Source responsibilities
 

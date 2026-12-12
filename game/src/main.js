@@ -1,11 +1,11 @@
 import { cardPool } from './cards.js';
-import { createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, finishRun, saveRun, loadRun } from './combat.js';
+import { createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, fuseCards, saveRun, loadRun } from './combat.js';
 import { enemyPool, bossPool } from './enemies.js';
 import { buildMap, nextRooms } from './map.js';
 import { RELICS, FORGE, EVENTS } from './relics.js';
 import { orrery3D } from './world.js';
 import { ringChime, toggleAudio } from './audio.js';
-import { syzygyHUD, bindUi, showEffect, toggleMap, toggleDeck, closeOverlay, showCodex, isOverlay } from './ui.js';
+import { syzygyHUD, bindUi, showEffect, aimCard, toggleMap, toggleDeck, closeOverlay, showCodex, isOverlay } from './ui.js';
 
 export function bootSyzygy() {
   const params = new URLSearchParams(location.search);
@@ -47,6 +47,10 @@ export function bootSyzygy() {
     else if (action === 'bearing' && s.phase === 'combat') { s.bearing = Number(value); changed = true; }
     else if (action === 'room') changed = enterRoom(s, value);
     else if (action === 'draft') changed = takeReward(s, Number(value));
+    else if (action === 'fuse' && typeof value === 'string') {
+      const [a,b] = value.split(':').map(Number);
+      changed = fuseCards(s, a, b);
+    }
     else if (action === 'relic') changed = takeRelic(s);
     else if (action === 'upgrade') {
       const uid = document.getElementById('forge-card')?.value;
@@ -107,6 +111,7 @@ export function bootSyzygy() {
     const strike = s.fx.findLast(f => f.kind === 'syzygy');
     world.update(s, 2.4, 0, true);
     if (strike) { showEffect(strike, true); world.burst(strike, .26); }
+    aimCard(0);
   }
   function frame(now) {
     const dt = Math.min(.04, (now - previousTime) / 1000); previousTime = now;
@@ -125,7 +130,8 @@ export function checkpoint(name, seed) {
   s.act = 1; s.floor = 7; s.lane = 2; s.gold = 185; s.hp = 64;
   s.visited = [0, 0, 1, 1, 1, 1, 2].map((lane, i) => `1-${i + 1}-${lane}`);
   s.relics = ['brass-sextant', 'gilded-purse', 'living-brass', 'ember-quill', 'golden-shell'];
-  for (const id of ['sunlance', 'tidal-aegis', 'orbit-shift', 'solar-flare', 'guard', 'eclipse-prism', 'heliostat', 'black-glass', 'axial-ward', 'star-index']) addCard(s, id);
+  const solar = name === 'draft' ? 'dawn-tide' : 'heliostat';
+  for (const id of ['sunlance', 'tidal-aegis', 'orbit-shift', 'solar-flare', 'guard', 'eclipse-prism', solar, 'black-glass', 'axial-ward', 'star-index']) addCard(s, id);
   startCombat(s, ['gear-corsair', 'dial-sentinel', 'copper-moth']);
   s.enemies[0].burn = 3; s.enemies[2].strength = 4;
   s.enemies[1].block = 42;
@@ -133,21 +139,34 @@ export function checkpoint(name, seed) {
   for (let r = 0; r < 3; r++) slotToken(s, r, ['solar-flare', 'eclipse-prism', 'tidal-aegis'][r]);
   rotateRings(s);
   const used = new Set();
-  s.hand = ['solar-flare', 'tidal-aegis', 'orbit-shift', 'eclipse-prism', 'sunlance'].map(id => { const c = s.deck.find(c => c.id === id && !used.has(c.uid)); used.add(c.uid); return { ...c }; });
+  s.hand = ['sunlance', 'tidal-aegis', 'orbit-shift', 'eclipse-prism', 'solar-flare'].map(id => { const c = s.deck.find(c => c.id === id && !used.has(c.uid)); used.add(c.uid); return { ...c }; });
   const rest = s.deck.filter(c => !used.has(c.uid)).map(c => ({ ...c }));
   s.discard = rest.slice(0, 6); s.draw = rest.slice(6); s.exhaust = []; s.energy = 3; s.block = 14;
   if (name === 'map') { s.phase = 'map'; s.floor = 6; s.lane = 1; s.visited.pop(); }
   if (name === 'draft') {
     s.phase = 'reward'; s.draft = [{ id: 'solar-flare' }, { id: 'eclipse-prism' }, { id: 'tidal-aegis' }];
     s.rewardRelic = 'brass-sextant'; s.relics = s.relics.filter(id => id !== 'brass-sextant');
+    s.deck.slice(8,14).forEach(c => { c.plus = true; });
+    s.stats.forged = 6;
   }
   if (name === 'forge') { s.phase = 'forge'; s.gold = 500; }
   if (name === 'shop') { s.phase = 'merchant'; s.gold = 300; }
   if (name === 'summary') {
     s.act = 3; s.floor = 15; s.lane = 0; s.visited = buildMap(seed).flatMap(act => act.map(row => row[0].id));
-    s.deck = s.deck.slice(0, 24); s.deck.slice(0, 6).forEach(c => { c.plus = true; });
-    s.relics = RELICS.slice(0, 8).map(r => r.id); s.stats = { syzygies: 11, forged: 6, cardsPlayed: 147, kills: 54, bosses: 3, damageTaken: 192 };
-    finishRun(s, true);
+    s.deck = s.deck.slice(0, 24);
+    for (const c of s.deck) c.plus = c.uid <= 5 || c.id === 'sunlance';
+    s.relics = RELICS.slice(0, 8).map(r => r.id);
+    Object.assign(s.stats, { syzygies:11, forged:6, cardsPlayed:146, kills:53, bosses:2, damageTaken:192 });
+    // Replay the finishing play so the ledger uses the same damage and boss accounting.
+    s.roomType = 'boss';
+    startCombat(s);
+    s.enemies[0].hp = 96;
+    s.focus = 6;
+    slotToken(s,0,'strike',true).spent = true;
+    s.draw.push(...s.hand);
+    s.hand = s.draw.splice(s.draw.findIndex(c => c.id === 'sunlance'),1);
+    playCard(s,0);
+    leaveRoom(s);
   }
   return s;
 }

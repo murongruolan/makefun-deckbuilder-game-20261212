@@ -1,7 +1,21 @@
-export function orbitCards() {
+export function fusionOf(a,b){
+  if (!a || !b) return null;
+  const x = cardOf(a), y = cardOf(b);
+  if (x.fused || y.fused || x.ring === y.ring) return null;
+  return cardOf(FUSIONS.find(f => f.orbits.includes(x.ring) && f.orbits.includes(y.ring)));
+}
+
+export function cardPool() {
   return CARDS.map(c => ({ ...c }));
 }
-export { orbitCards as cardPool };
+
+// These finished constellations are crafted, never rolled in a draft or shop.
+export const FUSIONS = [
+  { id:'solar-eclipse', name:'Solar Eclipse+', orbits:[0,1], ring:1, damage:24, burn:3, all:true },
+  { id:'dawn-tide', name:'Dawn Tide+', orbits:[0,2], ring:0, damage:10, block:14, draw:1 },
+  { id:'lunar-veil', name:'Lunar Veil+', orbits:[1,2], ring:2, damage:14, all:true, block:12 }
+].map(c => ({ ...c, cost:2, type:c.ring, tag:'syzygy', fused:true, plus:true }));
+export const FUSE_PRICE = 40;
 
 // Authored effect vectors: no runtime content generation or external assets.
 const SOLAR = [
@@ -90,6 +104,8 @@ const CARDS = [SOLAR, ECLIPSE, TIDAL, ASTROLABE].flatMap((list, type) =>
 
 export function cardOf(ref) {
   const id = typeof ref === 'string' ? ref.replace(/\+$/, '') : ref.id;
+  const fused = FUSIONS.find(c => c.id === id);
+  if (fused) return { ...fused, orbits:[...fused.orbits] };
   const base = CARDS.find(c => c.id === id);
   if (!base) throw new Error(`Unknown card: ${id}`);
   const plus = typeof ref === 'string' ? ref.endsWith('+') : !!ref.plus;
@@ -106,12 +122,13 @@ export function cardOf(ref) {
 }
 
 export function cardText(c) {
-  return [c.damage && `${c.damage * (c.ring === 0 ? 2 : 1)} DMG${c.hits ? ' x' + c.hits : ''}`,
+  return [c.damage && `${c.damage * (c.ring === 0 ? 2 : 1)} DMG${c.hits ? ' x' + c.hits : ''}${c.fused && c.all ? ' ALL' : ''}`,
     c.block && `${c.block} BLK`, c.rotate && `ROTATE ${c.rotate > 0 ? '+' : ''}${c.rotate}`,
     c.burn && `${c.burn} Burn`, c.ward && `${c.ward} Ward`, c.draw && `Draw ${c.draw}`,
     c.focus && `Focus +${c.focus}`, c.flux && `Flux +${c.flux}`, c.frail && `${c.frail} Frail`,
     c.energy && `Energy +${c.energy}`, c.heal && `Heal ${c.heal}`, c.gold && `${c.gold} gold`,
-    c.align && 'Align meridian', c.seed && 'Seed all 3 rings', c.recover && `Recover ${c.recover}`].filter(Boolean);
+    c.align && 'Align meridian', c.seed && 'Seed all 3 rings', c.recover && `Recover ${c.recover}`,
+    c.fused && 'Syzygy'].filter(Boolean);
 }
 
 export const RINGS = [

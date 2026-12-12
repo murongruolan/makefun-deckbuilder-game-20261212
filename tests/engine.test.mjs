@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardPool, cardOf } from '../game/src/cards.js';
+import { cardPool, cardOf, fusionOf } from '../game/src/cards.js';
 import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn } from '../game/src/enemies.js';
 import { buildMap, nextRooms, routes } from '../game/src/map.js';
 import { RELICS, FORGE, EVENTS, modifiers } from '../game/src/relics.js';
@@ -184,6 +184,145 @@ test('archive checkpoints are deterministic, playable and accurately scored', ()
   conserved(checkpoint('combat', 20261212));
   const s = checkpoint('summary', 20261212);
   assert.equal(s.ledger.score, 2840); assert.equal(s.ledger.grade, 'S');
+  assert.deepEqual(s.stats.mvp, { name:'Sunlance+', damage:96 });
+  assert.deepEqual(s.stats.peak, { multiplier:2.5, damage:102 });
+  assert.deepEqual(s.stats.bestBoss,{ act:3, loss:0 });
+});
+
+for (const [left,right,id,damage,other,block] of [
+  [0,1,'solar-eclipse',24,24,0],
+  [2,0,'dawn-tide',20,0,14],
+  [1,2,'lunar-veil',14,14,14]
+]) test(`Fusion: ${id} consumes two owned UIDs and resolves both orbits on play`, () => {
+  const s = C.createRun(172);
+  s.phase = left === 0 ? 'reward' : 'forge';
+  const a = s.deck[left], b = s.deck[right];
+  const plan = fusionOf(a,b);
+  assert.equal(plan.id,id);
+  assert.deepEqual(fusionOf(b,a),plan);
+  const remaining = s.deck.filter(c => c !== a && c !== b);
+  assert.equal(C.fuseCards(s,a.uid,b.uid),true);
+  assert.equal(s.gold,40);
+  assert.deepEqual(s.deck.slice(0,-1),remaining);
+  assert.equal(s.deck.length,14);
+  const ref = s.deck.at(-1);
+  assert.ok(ref.plus && ref.uid > 15);
+  assert.deepEqual(cardOf(ref),plan);
+  assert.ok(!C.forgeCard(s,ref.uid));
+  assert.ok(!C.fuseCards(s,ref.uid,remaining[0].uid));
+  assert.ok(!C.fuseCards(s,a.uid,b.uid));
+  C.startCombat(s,['chrono-seraph','chrono-seraph']);
+  C.drawCards(s,5);
+  if (!s.hand.some(c => c.uid === ref.uid)) {
+    s.discard.push(...s.hand.splice(0)); C.drawCards(s,4);
+  }
+  const i = s.hand.findIndex(c => c.uid === ref.uid);
+  const before = structuredClone(s);
+  const preview = C.aimPreview(s,i);
+  assert.deepEqual(s,before);
+  assert.equal(preview.damage,damage+22);
+  assert.ok(C.playCard(s,i));
+  assert.equal(s.energy,1);
+  assert.equal(s.stats.syzygies,1);
+  assert.deepEqual(s.enemies.map(e => 160-e.hp),[damage+22,other+22]);
+  if (id === 'solar-eclipse') assert.deepEqual(s.enemies.map(e => e.burn),[3,3]);
+  assert.equal(s.stats.mvp.damage,damage+other);
+  assert.equal(s.stats.peak.damage,44);
+  assert.equal(s.block,block);
+  assert.equal(s.ward,8);
+  for (const r of plan.orbits) assert.ok(s.rings[r].some(t => t.spent && !t.slot && t.id === id));
+  conserved(s);
+  let saved;
+  const store = { setItem:(_,v) => { saved=v; }, getItem:() => saved };
+  C.saveRun(s,store); assert.deepEqual(C.loadRun(store),s);
+});
+
+test('Fusion rejects wrong phase, duplicate, missing, same ring, poor and undersized decks without mutation', () => {
+  for (const [phase,gold,size,a,b] of [
+    ['combat',80,15,1,2],['forge',80,15,1,1],['reward',80,15,1,81],
+    ['reward',80,15,1,5],['forge',39,15,1,2],['forge',40,5,1,2]
+  ]) {
+    const s = C.createRun();
+    s.phase = phase; s.gold = gold; s.deck.length = size;
+    const before = structuredClone(s);
+    assert.equal(C.fuseCards(s,a,b),false);
+    assert.deepEqual(s,before);
+  }
+});
+
+test('Fusion safely replaces full sockets and joins an existing third orbit', () => {
+  const s = arena();
+  s.hand[0] = { id:'solar-eclipse',plus:true,uid:s.hand[0].uid };
+  for (const r of [0,1]) for (let i=0;i<=r*5;i++) C.slotToken(s,r,'strike',true).spent = true;
+  C.slotToken(s,2,'guard',true);
+  assert.ok(C.playCard(s,0));
+  assert.deepEqual(s.rings.map(r => r.length),[2,6,1]);
+  assert.deepEqual(s.stats.peak,{ multiplier:2.5, damage:34 });
+  C.rotateRings(s,6); assert.equal(s.stats.syzygies,1);
+  conserved(s);
+});
+
+test('Aim is pure and predicts focused shield, status, overkill, retarget and unavailable plays', () => {
+  const s = checkpoint('combat',20261212);
+  const before = structuredClone(s);
+  assert.deepEqual(C.aimPreview(s,0),{ index:0, damage:48, blocked:0, lethal:true, burn:2, frail:0 });
+  assert.equal(C.aimPreview(s,1),null);
+  assert.deepEqual(s,before);
+  s.target = 1;
+  assert.deepEqual(C.aimPreview(s,0),{ index:1, damage:40, blocked:8, lethal:false, burn:2, frail:0 });
+  assert.ok(C.playCard(s,0));
+  assert.equal(s.enemies[1].hp,8);
+  s.energy=0; assert.equal(C.aimPreview(s,0),null);
+});
+
+test('Preview matches actual targeted damage through Frail, multi-hit and triggered shifts', () => {
+  for (const c of cardPool()) for (const plus of [false,true]) {
+    const s = arena();
+    Object.assign(s.hand[0],{ id:c.id,plus });
+    Object.assign(s.enemies[0],{ frail:2,block:7 });
+    s.focus = 3;
+    for (const r of [0,2]) C.slotToken(s,r,'strike');
+    const before = structuredClone(s);
+    const p = C.aimPreview(s,0);
+    assert.deepEqual(s,before);
+    assert.ok(C.playCard(s,0));
+    assert.equal(p?.damage || 0,10000-s.enemies[0].hp,c.name);
+    assert.equal(p?.blocked || 0,7-s.enemies[0].block);
+    assert.equal(p?.burn || 0,s.enemies[0].burn);
+    assert.equal(p?.frail || 0,s.enemies[0].frail-2);
+  }
+});
+
+test('MVP sums direct strikes only, peak sums one chain, smaller follow-ups never erase records', () => {
+  const s = arena();
+  s.enemies.push(makeEnemy('chrono-seraph'),makeEnemy('chrono-seraph'));
+  s.hand[0].id='binary-star'; s.enemies[1].frail=1;
+  assert.ok(C.playCard(s,0));
+  assert.deepEqual(s.stats.mvp,{ name:'Binary Star', damage:32 });
+  for (const r of [0,2]) C.slotToken(s,r,'strike');
+  C.rotateRings(s);
+  assert.deepEqual(s.stats.peak,{ multiplier:2.5, damage:111 });
+  s.hand[0].id='strike'; C.playCard(s,0);
+  assert.equal(s.stats.mvp.damage,32);
+  C.slotToken(s,2,'guard');
+  C.rotateRings(s); assert.equal(s.stats.peak.damage,111);
+  s.energy=3; s.hand[0].id='sunlance'; s.hand[0].plus=true;
+  C.playCard(s,0);
+  assert.deepEqual(s.stats.mvp,{ name:'Sunlance+', damage:64 });
+  C.startCombat(s);
+  assert.equal(s.stats.peak.damage,111); assert.equal(s.stats.mvp.damage,64);
+});
+
+test('Best boss compares unhealed losses, ignores defeat and prefers the latest tie', () => {
+  const s = C.createRun(); s.roomType='boss';
+  for (const [act,loss] of [[1,8],[2,12],[3,8]]) {
+    s.act=act; C.startCombat(s);
+    s.enemies[0].pattern=[{ kind:'attack',value:loss }]; s.enemies[0].strength=0;
+    C.endTurn(s); s.enemies[0].hp=0; C.checkOutcome(s);
+    assert.deepEqual(s.stats.bestBoss,{ act:act === 3 ? 3 : 1, loss:8 });
+  }
+  s.hp=1; C.startCombat(s); C.endTurn(s);
+  assert.equal(s.phase,'lost'); assert.equal(s.stats.bestBoss.loss,8);
 });
 
 test('aligned card power equals actual hits, guard, burn and draw for every card variant', () => {
