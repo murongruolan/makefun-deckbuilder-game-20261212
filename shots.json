@@ -1,6 +1,6 @@
 [
   { "name": "1-combat-astrolabe.jpg", "query": "?shot=combat&seed=20261212" },
-  { "name": "2-star-chart-map.jpg", "query": "?shot=map&seed=20261212" },
-  { "name": "3-draft-forge-shop.jpg", "query": "?shot=draft&seed=20261212" },
+  { "name": "2-select-stargazer.jpg", "query": "?shot=select&seed=20261212" },
+  { "name": "3-star-chart-map.jpg", "query": "?shot=map&seed=1041" },
   { "name": "4-boss-archon-finale.jpg", "query": "?shot=finale&seed=20261212" }
 ]

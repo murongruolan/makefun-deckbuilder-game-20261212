@@ -269,7 +269,13 @@ test('run victory and defeat, act transition and save/restore', () => {
 });
 
 test('archive checkpoints are deterministic, playable and accurately scored', () => {
-  for (const name of ['combat', 'map', 'draft', 'forge', 'shop', 'summary','finale']) assert.deepEqual(checkpoint(name, 20261212), checkpoint(name, 20261212));
+  for (const name of ['select','combat', 'map', 'draft', 'forge', 'shop', 'summary','finale']) assert.deepEqual(checkpoint(name, 20261212), checkpoint(name, 20261212));
+  assert.deepEqual(checkpoint('select',73),C.createRun(73));
+  const chart=checkpoint('map',1041);
+  assert.equal(chart.deck.map(cardOf).length,28);
+  assert.equal(new Set(chart.relics).size,12);
+  assert.equal(actBoss(chart,3).id,'astral-viceroy');
+  assert.deepEqual(routes(chart).map(n=>n.type),['forge','elite']);
   conserved(checkpoint('combat', 20261212));
   const final = checkpoint('finale',20261212);
   conserved(final);

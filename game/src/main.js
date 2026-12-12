@@ -136,14 +136,15 @@ export function bootSyzygy() {
 // They never save over a player's expedition, and no screenshot-only HTML exists.
 export function checkpoint(name, seed) {
   const s = createRun(seed);
+  if (name === 'select') return s;
   const final = ['finale','summary'].includes(name);
   const early = name === 'combat';
   const chart = name === 'map';
-  s.act = final ? 3 : early ? 1 : 2;
-  s.floor = final ? 15 : early ? 5 : chart ? 8 : 9;
+  s.act = final || chart ? 3 : early ? 1 : 2;
+  s.floor = final ? 15 : early ? 5 : 9;
   s.lane = final ? 0 : early || chart ? 1 : 2;
-  s.maxHp = final ? 84 : early ? 72 : 76;
-  s.hp = final ? 54 : early ? 68 : chart ? 58 : 62;
+  s.maxHp = final || chart ? 84 : early ? 72 : 76;
+  s.hp = final ? 54 : early ? 68 : chart ? 76 : 62;
   s.gold = final ? 320 : early ? 115 : chart ? 210 : 175;
   for (let a = 1; a <= s.act; a++) {
     for (const row of s.map[a-1].slice(0, a === s.act ? s.floor : 15)) {
@@ -160,7 +161,11 @@ export function checkpoint(name, seed) {
     if (!final) s.relics[2] = 'moon-thread';
     for (const id of ['star-index','black-glass','axial-ward','flux-capstan']) addCard(s,id);
   }
-  if (chart) { s.phase = 'map'; return s; }
+  if (chart) {
+    s.relics.push('sun-heart','brass-sextant','amber-hour','tidal-pearl','flux-coil','anchor-rune','glass-ephemeris');
+    for (const id of ['twin-soles','sunwind','twin-moons','moonfracture','mist-anchor','glass-current','gold-zenith','blue-hour']) addCard(s,id);
+    s.phase = 'map'; return s;
+  }
   if (name === 'forge' || name === 'shop') {
     s.phase = name === 'forge' ? 'forge' : 'merchant'; s.gold = 500; return s;
   }

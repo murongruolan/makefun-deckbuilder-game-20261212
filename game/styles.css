@@ -278,6 +278,7 @@ small,.eyebrow,.run-stat,.battle-caption,.player-status,.dial,.card-readout,.car
 .chips b { position:absolute; right:1px; top:-3px; color:white; font:bold 20px Arial; }
 .chips:has(> :nth-child(25)) { grid-template-columns:repeat(18,1fr); gap:4px; }
 .chips:has(> :nth-child(55)) { grid-template-columns:repeat(20,1fr); }
+.chips:has(> :nth-child(61)) { grid-template-columns:repeat(24,1fr); }
 .build .medals { grid-template-columns:repeat(4,1fr); max-height:153px; gap:5px 12px; }
 .build .medals span { width:72px; }
 .build .medals:has(> :nth-child(9)) { grid-template-columns:repeat(7,1fr); gap:4px; justify-items:center; }
