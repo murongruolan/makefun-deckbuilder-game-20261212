@@ -1,5 +1,5 @@
 import { cardPool } from './cards.js';
-import { createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, fuseCards, saveRun, loadRun, checkOutcome } from './combat.js';
+import { STARGAZERS, createRun, playCard, endTurn, startCombat, enterRoom, takeReward, takeRelic, buyUpgrade, buyItem, chooseEvent, leaveRoom, turnDial, addCard, slotToken, rotateRings, fuseCards, saveRun, loadRun, checkOutcome } from './combat.js';
 import { enemyPool, bossPool } from './enemies.js';
 import { nextRooms } from './map.js';
 import { RELICS, FORGE, EVENTS } from './relics.js';
@@ -11,8 +11,8 @@ export function bootSyzygy() {
   const params = new URLSearchParams(location.search);
   const seed = Number(params.get('seed')) || 20261212;
   const shot = params.get('shot');
-  let s = shot ? checkpoint(shot, seed) : createRun(seed);
-  const previous = loadRun();
+  const previous = !shot && loadRun();
+  let s = shot ? checkpoint(shot, seed) : createRun(seed, previous?.stargazer);
   s.canResume = !!previous && previous.phase !== 'intro';
   const world = orrery3D(document.getElementById('table'));
   let lastFx = s.revision;
@@ -38,9 +38,13 @@ export function bootSyzygy() {
     frozen = false;
     const wave = s.enemies;
     let changed = false;
-    if (action === 'start' && s.phase === 'intro') { s.phase = 'map'; changed = enterRoom(s, nextRooms(s)[0].id); }
+    if (action === 'choose' && s.phase === 'intro' && STARGAZERS[value]) {
+      s = {...createRun(s.seed,STARGAZERS[value].id),canResume:s.canResume};
+      changed = true;
+    }
+    else if (action === 'start' && s.phase === 'intro') { s.phase = 'map'; changed = enterRoom(s, nextRooms(s)[0].id); }
     else if (action === 'resume' && previous) { s = structuredClone(previous); changed = true; }
-    else if (action === 'restart') { closeOverlay(); s = createRun(seed + 1); s.phase = 'map'; changed = enterRoom(s, nextRooms(s)[0].id); }
+    else if (action === 'restart') { closeOverlay(); s = createRun(s.seed + 1,s.stargazer); changed = true; }
     else if (action === 'play') changed = playCard(s, Number(value));
     else if (action === 'end') changed = endTurn(s);
     else if (action === 'rotate') changed = turnDial(s, Number(value));
@@ -65,7 +69,7 @@ export function bootSyzygy() {
     else if (action === 'deck') toggleDeck();
     else if (action === 'codex') showCodex();
     else if (action === 'escape') closeOverlay();
-    if (changed && !shot) saveRun(s);
+    if (changed && !shot && s.phase !== 'intro') saveRun(s);
     if (action === 'restart' || action === 'resume') lastFx = s.revision;
     const fresh = s.fx.filter(f => f.id > lastFx);
     let best = fresh.find(f => f.kind === 'syzygy') || fresh.find(f => f.strikes?.length) || fresh.at(-1);
@@ -96,10 +100,11 @@ export function bootSyzygy() {
     if (e.code === 'KeyM' && s.phase === 'combat') { dispatch('map-peek'); return; }
     if (e.code === 'KeyD') { dispatch('deck'); return; }
     if (isOverlay()) return;
+    if (s.phase === 'intro' && /^[123]$/.test(e.key)) dispatch('choose',Number(e.key)-1);
     const ring = ['KeyQ', 'KeyW', 'KeyA', 'KeyS'].indexOf(e.code);
     if (ring >= 0 && s.phase === 'combat') dispatch('rotate', ring);
     if (e.code === 'Space') {
-      if (e.target.matches('button')) return;
+      if (e.target.matches('button:not([data-action=choose])')) return;
       e.preventDefault();
       if (s.phase === 'intro') dispatch('start');
       else if (['won', 'lost'].includes(s.phase)) dispatch('restart');
@@ -110,7 +115,7 @@ export function bootSyzygy() {
   });
   window.addEventListener('resize', fit);
   window.addEventListener('pagehide', () => { if (!shot && s.phase !== 'intro') saveRun(s); });
-  window.astrolabe = { get state() { return s; }, dispatch, counts: { cards: cardPool().length, enemies: enemyPool().length, bosses: bossPool().length, relics: RELICS.length, upgrades: FORGE.length, events: EVENTS.length }, snapshot: () => structuredClone(s) };
+  window.astrolabe = { get state() { return s; }, dispatch, counts: { stargazers: STARGAZERS.length, cards: cardPool().length, enemies: enemyPool().length, elites: enemyPool().filter(e=>e.elite).length, bosses: bossPool().length, relics: RELICS.length, upgrades: FORGE.length, events: EVENTS.length }, snapshot: () => structuredClone(s) };
   fit(); redraw();
   if (frozen && s.phase === 'combat') {
     const strike = s.fx.findLast(f => f.kind === 'syzygy');

@@ -106,14 +106,21 @@ export function forecast(s) {
     combo: next.fx.find(f => f.id > s.revision && f.kind === 'syzygy') };
 }
 
-export function createRun(seed = 20261212) {
+export const STARGAZERS = [
+  ['aurelia','Solar Chronomancer',72,'sun-heart','solar-flare eclipse-prism tidal-aegis orbit-shift strike strike strike strike guard guard guard guard eclipse-prism sunspot cinder-script'],
+  ['cassian','Umbral Astrolaber',66,'moon-thread','moonfracture eclipse-prism penumbra orbit-shift black-glass eclipse-prism shadow-tithe gravity-knot strike strike solar-flare guard guard tidal-aegis undertow'],
+  ['nerissa','Tidal Navigator',78,'tidal-pearl','tidal-aegis riptide-fang guard guard undertow foam-needle blue-hour glass-current strike strike solar-flare sunspot eclipse-prism eclipse-prism orbit-shift']
+].map(([id,role,hp,relic,list]) => ({id,role,hp,relic,deck:list.split(' ')}));
+
+export function createRun(seed = 20261212, stargazer = 'aurelia') {
+  const { hp, relic, deck } = STARGAZERS.find(g => g.id === stargazer);
   const s = { schema: 1, seed: (Number(seed) >>> 0) || 1, rng: (Number(seed) >>> 0) || 1, phase: 'intro', act: 1, floor: 0, lane: 0,
-    hp: 72, maxHp: 72, block: 0, ward: 0, gold: 80, energy: 3, maxEnergy: 3, focus: 0, flux: 0, burn: 0, frail: 0, jam: 0,
+    stargazer, hp, maxHp: hp, block: 0, ward: 0, gold: 80, energy: 3, maxEnergy: 3, focus: 0, flux: 0, burn: 0, frail: 0, jam: 0,
     deck: [], draw: [], hand: [], discard: [], exhaust: [], rings: [[], [], []], angles: [0, 0, 0], bearing: 5,
-    turn: 1, cardsPlayed: 0, tideDraw: false, enemies: [], target: 0, relics: ['brass-sextant'], upgrades: [],
+    turn: 1, cardsPlayed: 0, tideDraw: false, enemies: [], target: 0, relics: [relic], upgrades: [],
     map: buildMap(seed), visited: [], roomType: 'combat', draft: [], rewardTaken: false, relicTaken: false, rewardRelic: null,
     eventIndex: 0, bought: [], fx: [], revision: 0, uid: 0, stats: { syzygies: 0, cardsPlayed: 0, kills: 0, damageTaken: 0, bosses: 0, forged: 0 }, ledger: null };
-  for (const id of ['solar-flare', 'eclipse-prism', 'tidal-aegis', 'orbit-shift', 'strike', 'strike', 'strike', 'strike', 'guard', 'guard', 'guard', 'guard', 'eclipse-prism', 'sunspot', 'cinder-script']) addCard(s, id);
+  for (const id of deck) addCard(s, id);
   return s;
 }
 
@@ -434,6 +441,8 @@ export function loadRun(storage = globalThis.localStorage) {
     if (s.hp < 0 || s.hp > s.maxHp || s.floor < 0 || s.floor > 15 || s.lane < 0 || s.lane > 2) return null;
     if (s.enemies.some(e => !Array.isArray(e.pattern) || !e.pattern.length || !Number.isFinite(e.hp))) return null;
     if (!['intro', 'combat', 'map', 'reward', 'forge', 'merchant', 'event', 'won', 'lost'].includes(s.phase)) return null;
+    s.stargazer ??= 'aurelia';
+    if (!STARGAZERS.some(g => g.id === s.stargazer)) return null;
     s.deck.forEach(cardOf);
     return s;
   } catch { return null; }

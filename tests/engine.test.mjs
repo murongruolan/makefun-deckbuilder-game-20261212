@@ -10,6 +10,7 @@ import { socketIds } from '../game/src/ui.js';
 
 function arena(seed = 73) {
   const s = C.createRun(seed);
+  s.relics = ['brass-sextant'];
   s.floor = 1; s.visited = ['1-1-0'];
   C.startCombat(s, ['chrono-seraph']);
   s.enemies[0].hp = s.enemies[0].maxHp = 10000;
@@ -24,6 +25,29 @@ function conserved(s) {
   assert.ok(s.energy >= 0 && s.hp >= 0 && s.hp <= s.maxHp);
   for (const r of s.rings) { assert.ok(r.length <= 6); assert.equal(new Set(r.map(t => t.slot)).size, r.length); }
 }
+
+test('three Stargazers: personal ring, starter relic, HP and exact save round-trip after embarking', () => {
+  assert.deepEqual(C.STARGAZERS.map(g=>g.id),['aurelia','cassian','nerissa']);
+  for (const [ring,g] of C.STARGAZERS.entries()) {
+    const s = C.createRun(73,g.id);
+    assert.equal(s.stargazer,g.id);
+    assert.equal(s.hp,[72,66,78][ring]);
+    assert.equal(s.maxHp,s.hp);
+    assert.deepEqual(s.relics,[['sun-heart','moon-thread','tidal-pearl'][ring]]);
+    assert.equal(modifiers(s)[['solar','chain','tide'][ring]],[2,2,3][ring]);
+    assert.equal(s.deck.length,15);
+    assert.deepEqual(s.deck.map(c=>c.id),g.deck);
+    const mix = [0,1,2].map(i=>s.deck.filter(c=>cardOf(c).ring===i).length);
+    assert.ok(mix.every((n,i)=>n>0 && (i===ring || n<mix[ring])));
+    s.phase='map';
+    assert.ok(C.enterRoom(s,nextRooms(s)[0].id));
+    conserved(s);
+    const storage=new Map();
+    const store={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)};
+    assert.ok(C.saveRun(s,store));
+    assert.deepEqual(C.loadRun(store),s);
+  }
+});
 
 test('content census: 120 unique cards, 40 per orbit, 120 functional upgrades and three separate fusions', () => {
   const cards = cardPool();
@@ -194,6 +218,7 @@ test('three-card draft, relic claim, merchant stock and 20 two-choice events', (
   for (let index = 0; index < 20; index++) for (let choice = 0; choice < 2; choice++) {
     assert.equal(EVENTS[index].choices.length,2);
     const e = C.createRun(); e.phase = 'event'; e.eventIndex = index; e.gold = 100;
+    e.relics = ['brass-sextant'];
     assert.ok(C.chooseEvent(e, choice)); assert.equal(e.phase, 'map');
   }
 });
@@ -265,6 +290,7 @@ for (const [left,right,id,damage,other,block] of [
   [1,2,'lunar-veil',14,14,14]
 ]) test(`Fusion: ${id} consumes two owned UIDs and resolves both orbits on play`, () => {
   const s = C.createRun(172);
+  s.relics = ['brass-sextant'];
   s.phase = left === 0 ? 'reward' : 'forge';
   const a = s.deck[left], b = s.deck[right];
   const plan = fusionOf(a,b);
@@ -458,6 +484,7 @@ test('clickable socket cycle filters partners, preserves etch UID and refreshes 
 
 test('the Sextant may be exchanged for vitality and later claimed at a relic altar', () => {
   const s = C.createRun();
+  s.relics = ['brass-sextant'];
   s.eventIndex = EVENTS.findIndex(e => e.choices.some(c=>c.offer === 'brass-sextant'));
   s.phase = 'event';
   assert.ok(C.chooseEvent(s,1));

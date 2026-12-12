@@ -2,7 +2,7 @@ import { cardPool, cardOf, cardText, RINGS, fusionOf, FUSE_PRICE } from './cards
 import { intentOf, actBoss } from './enemies.js';
 import { routes, ROOM_NAMES, ACT_NAMES } from './map.js';
 import { RELICS, EVENTS, starForge as forgeMenu, shopStock } from './relics.js';
-import { cardCost, cardPower, forecast, rewardTarget, aimPreview } from './combat.js';
+import { STARGAZERS, cardCost, cardPower, forecast, rewardTarget, aimPreview } from './combat.js';
 
 export function syzygyHUD(s) {
   if (live !== s || !['reward','forge'].includes(s.phase)) materials = [];
@@ -12,7 +12,7 @@ export function syzygyHUD(s) {
   const phase = s.phase;
   if (phase !== 'map' && overlay !== 'map') shownAct = 0;
   if (phase !== 'reward') previewPlus = true;
-  root.innerHTML = `${header(s)}${phase === 'intro' ? intro(s) : phase === 'combat' ? combat(s) : phase === 'map' ? mapView(s) : ['won', 'lost'].includes(phase) ? ledger(s) : roomModal(s)}${overlay ? collection(s) : ''}`;
+  root.innerHTML = (phase === 'intro' ? intro(s) : header(s) + (phase === 'combat' ? combat(s) : phase === 'map' ? mapView(s) : ['won', 'lost'].includes(phase) ? ledger(s) : roomModal(s))) + (overlay ? collection(s) : '');
   if (overlay) {
     for (const child of root.children) if (!child.classList.contains('collection-backdrop')) child.inert = true;
     root.querySelector('.collection-backdrop button')?.focus({ preventScroll: true });
@@ -104,14 +104,48 @@ function header(s) {
     </header>`;
 }
 
+function portrait(i) {
+  const crest = [
+    'M-48 39L-22 62 0 7 22 62 48 39 29 81H-29Z',
+    'M-62 22Q0 121 62 22Q55 106 0 85Q-55 106-62 22',
+    'M0 23L12 65 62 33 47 62 69 53 41 94 0 84-41 94-69 53-47 62-62 33-12 65Z'
+  ][i];
+  const ink = ['#912e0e','#482182','#006379'][i];
+  const rays = Array.from({length:36},(_,j)=>`<path transform="rotate(${j*10})" d="M0 83V${j%3?91:107}"/>`).join('');
+  return `<svg viewBox="-185 0 370 223" aria-hidden="true">
+    <defs><linearGradient id="robe${i}" x2="25%" y2="95%"><stop stop-color="currentColor"/><stop offset=".42" stop-color="${ink}"/><stop offset="1" stop-color="#090f29"/></linearGradient></defs>
+    <g stroke="currentColor" fill="none" transform="translate(0 112)"><circle r="96"/><circle r="82" stroke-width="3"/>${rays}
+    <ellipse rx="173" ry="38" transform="rotate(-17)"/><ellipse rx="173" ry="38" transform="rotate(17)"/></g>
+    <g stroke="#ffe49c" stroke-width="2" fill="url(#robe${i})">
+    <path d="M-133 224L-104 165-48 143Q-70 68 0 38Q70 68 48 143L104 165 133 224"/>
+    <path d="${crest}"/><path d="M-40 109L0 68 40 109 29 143 0 163-29 143Z" fill="#080d22"/>
+    <path d="${[
+      'M-68 224L-89 120 0 169 89 120 68 224M-115 221L-126 156 0 203 126 156 115 221',
+      'M-73 223Q-60 158-105 96Q0 232 105 96Q60 158 73 223M-125 210Q-90 126 0 188Q90 126 125 210',
+      'M-75 224Q-132 181-105 113Q-99 181 0 160Q99 181 105 113Q132 181 75 224M-87 219Q-140 196-141 155Q-116 205 0 179Q116 205 141 155Q140 196 87 219'
+    ][i]}"/>
+    <path d="M-42 224L-53 159 0 188 53 159 42 224M0 67L11 85 0 99-11 85Z"/>
+    <circle cy="183" r="22" fill="#151936"/>
+    <path fill="currentColor" d="M0 155L7 177 20 183 7 189 0 211-7 189-20 183-7 177ZM-26 108L-7 114-11 119-23 116ZM26 108L7 114 11 119 23 116Z"/>
+    </g></svg>`;
+}
+
 function intro(s) {
-  return `<section class="intro-panel parchment"><div class="eyebrow">AN EXPEDITION BETWEEN THE STARS</div><div class="intro-seal">${sigil(3)}</div>
-    <h1>ASTROLABE<br><span>GAMBIT</span></h1><p class="intro-hook">Build your deck. Turn the heavens.</p>
-    <div class="intro-rings">${RINGS.map((r, i) => `<div style="--ring:${r.color}">${sigil(i)}<b>${r.name}</b><span>${r.rule}</span></div>`).join('')}</div>
-    <p class="intro-rule">Cards leave tokens on brass orbits. Rotate them onto the golden meridian.<br><strong>Align 2 or 3 rings. Unleash a planetary Syzygy.</strong></p>
-    <div class="intro-actions">${button('start', 'EMBARK <kbd>SPACE</kbd>', '', 'primary')}${s.canResume ? button('resume', 'RESUME EXPEDITION', '', 'secondary') : ''}</div>
-    <div class="intro-footer">3 ACTS / 45 ROOMS / ONE LAST MERIDIAN</div></section>
-    <div class="intro-side"><b>THE GOLDEN RULE</b><span>ZENITH strikes twice as hard.<br>ECLIPSE reaches every foe.<br>TIDE protects and replenishes.</span><i>Every orbit is a decision.</i></div>`;
+  const choices = STARGAZERS.map(({id,hp,role,deck,relic},i)=>{
+    const cards = deck.map(cardOf), r = RELICS.find(r=>r.id===relic);
+    const mix = RINGS.map((ring,j)=>`<b style="color:${ring.color}">${ring.name} ${cards.filter(c=>c.ring===j).length}</b>`);
+    return `<button class="gazer" data-action="choose" data-value="${i}" data-focus="choose-${i}" aria-pressed="${s.stargazer===id}" style="--hue:${RINGS[i].color}">
+      <kbd>${i+1}</kbd>${portrait(i)}<strong>${id.toUpperCase()}</strong>${role}
+      <span class="kit"><b>${hp} HP</b> · ${deck.length} CARDS</span>
+      <span class="mix">${mix.join('')}</span>${cards[0].name} · ${cards.at(i?1:-1).name}
+      <span class="starter">${relicIcons({relics:[relic]})}<span><b>${r.name}</b>${r.text}</span></span></button>`;
+  });
+  return `<section class="observatory"><div>ASTROLABE GAMBIT　 /　 3 ACTS × 15 FLOORS　 /　 CONSTELLATION FUSION</div>
+    <h1>CHOOSE YOUR STARGAZER</h1>
+    <p>3 STARGAZERS · 120 CARDS (+120 UPGRADES) · 30 FOES · 6 TWO-PHASE BOSSES · 50 RELICS · 20 EVENTS</p>
+    <div class="roster">${choices.join('')}</div>
+    ${button('start','EMBARK EXPEDITION <kbd>SPACE</kbd>','','primary')}
+    ${s.canResume ? button('resume','RESUME EXPEDITION','','secondary') : ''}</section>`;
 }
 
 function combat(s) {
@@ -235,11 +269,11 @@ function miniChart(s) {
   return constellation(s,layers,true,false);
 }
 
-function relicIcons(s, limit = 28) {
+function relicIcons(s, limit = 50) {
   return `<span class="medals">${s.relics.slice(0,limit).map(id => {
     const i = RELICS.findIndex(r => r.id === id), relic = RELICS[i];
-    const mark = {0:3,2:1,6:6,8:4,12:0,13:2,17:7,21:5,26:7}[i] ?? i%8;
-    return `<span title="${relic.name}: ${relic.text}" aria-label="${relic.name}" style="--ring:${RINGS[i%3].color}">${sigil(mark)}</span>`;
+    const mark = {0:3,1:0,2:1,3:2,6:6,8:4,12:0,13:2,17:7,21:5,26:7}[i] ?? i%8;
+    return `<span title="${relic.name}: ${relic.text}" aria-label="${relic.name}" style="--ring:${RINGS[i>0 && i<4 ? mark : i%3].color}">${sigil(mark)}</span>`;
   }).join('')}</span>`;
 }
 
