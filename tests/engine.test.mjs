@@ -1,12 +1,108 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { cardPool, cardOf, fusionOf, FUSIONS } from '../game/src/cards.js';
 import { enemyPool, bossPool, makeEnemy, intentOf, enemyTurn, actBoss } from '../game/src/enemies.js';
 import { buildMap, nextRooms, routes } from '../game/src/map.js';
 import { RELICS, FORGE, EVENTS, modifiers, draftCards, relicOffer } from '../game/src/relics.js';
 import * as C from '../game/src/combat.js';
 import { checkpoint } from '../game/src/main.js';
-import { socketIds } from '../game/src/ui.js';
+import { socketIds, scopeLine } from '../game/src/ui.js';
+
+const at = path => new URL('../'+path,import.meta.url);
+const read = path => readFileSync(at(path),'utf8');
+
+test('game title, select, README and verification all describe the same playable scope',()=>{
+  const scope='3 Stargazers, 120 Cards (+120 Upgrades), 30 Foes, 6 Two-Phase Bosses, 50 Relics, 20 Events';
+  const line=scope+', 3 Acts × 15 Floors, Constellation Fusion';
+  const title='ASTROLABE GAMBIT — 3D Syzygy Deckbuilder: '+line;
+  assert.equal(scopeLine(),scope.toUpperCase().replaceAll(', ',' · '));
+  assert.equal(read('README.md').split(/\r?\n/)[0],'# '+title);
+  assert.ok(read('game/index.html').includes('<title>'+title+'</title>'));
+  assert.ok(read('VERIFICATION.md').includes(line));
+  assert.equal(enemyPool().filter(e=>e.elite).length,9);
+  assert.equal(enemyPool().filter(e=>!e.elite).length,21);
+  assert.deepEqual(C.STARGAZERS.map(g=>[0,1,2].map(r=>g.deck.filter(c=>cardOf(c).ring===r).length)),[[7,3,5],[3,8,4],[4,3,8]]);
+});
+
+test('eleven whole sources stay in budget; exactly four documented browser JPEGs',()=>{
+  const paths=readdirSync(at('game/'),{recursive:true}).map(p=>p.replaceAll('\\','/'))
+    .filter(p=>!p.startsWith('vendor/') && statSync(at('game/'+p)).isFile());
+  assert.equal(paths.length,11);
+  let bytes=0;
+  for(const path of paths) {
+    const source=read('game/'+path);
+    assert.doesNotMatch(source,/<(select|input|textarea)\b/i);
+    bytes+=Buffer.byteLength(source);
+  }
+  assert.ok(bytes<=146000);
+  const shots=JSON.parse(read('shots.json'));
+  assert.equal(shots.length,4);
+  assert.deepEqual(readdirSync(at('screenshots/')).sort(),shots.map(s=>s.name));
+  for(const {name} of shots) {
+    const jpg=readFileSync(at('screenshots/'+name));
+    assert.equal(jpg.readUInt16BE(),0xffd8);
+    assert.ok(jpg.length<=240000);
+    assert.ok(read('VERIFICATION.md').includes(name+' | '+jpg.length+' |'));
+  }
+});
+
+// One-ply player: favor immediate damage, a charged third ring and inexpensive cards.
+function combatStep(s) {
+  const alive=s.enemies.filter(e=>e.hp>0).sort((a,b)=>a.hp-b.hp);
+  s.target=s.enemies.indexOf(alive[0]);
+  let best=-Infinity, pick=-1;
+  for(const [i,ref] of s.hand.entries()) {
+    const c=cardOf(ref),cost=C.cardCost(s,c);
+    if(cost>s.energy) continue;
+    const power=C.cardPower(s,c);
+    const hits=(c.hits||1)*(c.all || c.ring===1 ? alive.length : 1);
+    const score=(power.damage+power.burn)*hits+power.block*.6+power.draw*3+
+      (s.rings[c.ring].some(t=>!t.spent)?0:10)+(c.fused?30:0)-cost*5;
+    if(score>best){best=score;pick=i;}
+  }
+  assert.ok(pick<0?C.endTurn(s):C.playCard(s,pick));
+}
+
+for(const g of C.STARGAZERS) for(const seed of [73,20261212]) {
+  test('clean 45-floor expedition: '+g.id+' / '+seed,()=>{
+    const s=C.createRun(seed,g.id);
+    s.phase='map';
+    const phases=new Set();
+    const rank={event:5,forge:4,merchant:3,combat:2,elite:1,boss:0};
+    for(let n=0;n<2000 && !s.ledger;n++){
+      if(s.phase==='map'){
+        const [room]=nextRooms(s).sort((a,b)=>rank[b.type]-rank[a.type]);
+        assert.ok(C.enterRoom(s,room.id));
+      } else if(s.phase==='combat'){
+        const boss=s.enemies.find(e=>e.phase===2);
+        if(boss) phases.add(boss.id);
+        combatStep(s);
+      } else if(s.phase==='event'){
+        assert.ok(C.chooseEvent(s,0)||C.chooseEvent(s,1));
+      } else {
+        if(s.phase==='reward'){
+          C.takeRelic(s);
+          const i=s.draft.findIndex(c=>cardOf(c).damage>=8);
+          if(i>=0 && s.deck.length<22) C.takeReward(s,i);
+          if(!s.deck.some(c=>cardOf(c).fused)) C.fuseCards(s,...socketIds(s,[]).slice(0,2));
+          C.buyUpgrade(s,'star-etch');
+        } else if(s.phase==='merchant'){
+          if(s.hp<s.maxHp-12) C.buyItem(s,'heal');
+          C.buyItem(s,'relic');
+        } else if(s.phase==='forge'){
+          for(const id of ['focus-lens','meridian-tune','solar-temper','deep-reserve','extra-leaf','twin-etch','ward-plating']) C.buyUpgrade(s,id);
+        }
+        assert.ok(C.leaveRoom(s));
+      }
+    }
+    assert.equal(s.phase,'won');
+    assert.equal(s.visited.length,45);
+    assert.equal(s.stats.bosses,3);
+    assert.equal(s.stats.awakened,3);
+    assert.deepEqual([...phases],[1,2,3].map(a=>actBoss(s,a).id));
+  });
+}
 
 function arena(seed = 73) {
   const s = C.createRun(seed);

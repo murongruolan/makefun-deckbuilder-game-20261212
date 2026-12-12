@@ -1,41 +1,48 @@
-# v4.0 verification ledger
+# ASTROLABE GAMBIT v5.0 — Final Scope & Stargazers Edition
 
-## Rules and simulation
+3 Stargazers, 120 Cards (+120 Upgrades), 30 Foes, 6 Two-Phase Bosses, 50 Relics, 20 Events, 3 Acts × 15 Floors, Constellation Fusion
 
-- `node --test tests/engine.test.mjs`: 177 passing tests, no failures.
-- Each act boss gates overkill at half health, changes intents, gains strength and block, and spawns two independent pylons. Tests cover save/resume after the transition, lethal Burn and end-turn alignment at the threshold, and the collapse of surviving pylons.
-- Socket cycling, exact material and forge UIDs, refreshing stale choices, temporary Mnemonic echoes and the Sextant trade/recovery are covered.
-- All three fusion recipes check payment, both material identities, a new unique card, deck cycling, actual play, token placement, Syzygy, and save/load. Invalid phase, same orbit, bad UID, repeated materials, fused ingredients, minimum deck size and insufficient gold are rejected.
-- Aim forecasts are checked against actual plays across all 144 regular variants plus the three fusions. Multi-hit, block, Frail, overkill, targeting, triggered chains and unchanged state are covered. MVP, peak burst and best boss are checked independently of the display.
-- Both variants of all 72 cards execute and preserve unique card IDs across draw, hand, discard and exhaust.
-- Two- and three-ring alignment, forward/reverse shifts, full sockets, a blocked shift, occupied meridian swapping, and single-use token discharge are checked.
-- Aligned and unaligned previews for all 144 card variants are compared with actual hits, block, Burn and draws. The end-turn simulation checks Jam, Frail, Ward, lethal Burn, healing and enemies killed before their intents, without changing the original state.
-- Each dial spends exactly one energy and rotates the requested rings. Combat chart previews cannot advance a room. Reward etching checks the displayed card UID, the fallback when no Strike is left, and rejection of stale UIDs without payment.
-- All 18 ordinary enemies and 3 bosses execute deterministic cycles covering attack, multi-hit, defense/buff, Hex and Jam.
-- All 28 relics, 16 forge upgrades, 12 two-choice events, draft transactions and merchant transactions are exercised.
-- Map generation is seeded; every branch advances one floor and reaches the act boss. Victory, defeat, act transitions and storage round trips are checked.
-- Five clean-start legal-action simulations (seeds 73, 19, 20261212, 831, 908) reached Act III victory at floor 45, each triggering and clearing all three Phase II encounters. The bot uses ordinary cards, targets, routes, purchases and event choices; it does not grant itself HP, Focus, energy or damage.
+## Engine and playable scope
 
-## Headless browser regression
+Run `node --test tests/engine.test.mjs` from the repository root. **285 passed, 0 failed, 0 skipped.** The suite checks the title and selection banner against the playable pools, compares the screenshot manifest with the files on disk and enforces the non-vendor source budget.
 
-Chromium 141, 1280x800 and 768x642: 17 checks cover pointer and keyboard aim, retargeting, fusion in both hubs, opening, Space embark, keys 1-5, all four Q/W/A/S dials and matching buttons, token creation, enemy intent resolution, three consecutive E forecasts, pile inspection, D deck toggle, M and Road Ahead, Escape, overlay isolation, save/resume across reloads, Syzygy, victory draft, relic acquisition, map routes and act preview, chosen-card forge, permanent forge, merchant card/relic/heal/removal, summary, restart and defeat.
+- Aurelia, Cassian and Nerissa start at 72, 66 and 78 HP respectively. Each 15-card deck has a different dominant ring and one matching relic. The selected ID, HP, relic, deck, shuffled piles, map and turn state survive save/load.
+- Zenith, Eclipse and Tide each have 40 base cards. Every upgrade changes an effect or cost. Both versions of every card execute in combat. All three fusion products are separate from this count. Tests cover the 40-gold transaction, exact input UIDs, ineligible pairs, card conservation, dual token placement and Syzygy on play.
+- The 30 foes include 21 regular opponents and 9 elites. The map selects one of two bosses per act. Tests exercise all six transitions at half health, including block, strength, crest, paired pylons and boss defeat. Burn, overkill and a turn-ending Syzygy cannot bypass Phase II.
+- All 50 relics, 16 one-time Star Forge offers and both choices of all 20 events are exercised. Card upgrades and forge offers are counted separately. The suite checks card and relic availability, chosen etch identity and merchant purchases.
+- Rotation, sockets, spent tokens, Ward, Jam, Frail, Focus, Flux, targeting, turn forecasts, deck cycling, damage records, victory and defeat are covered.
 
-The browser compares the displayed Strike offer with the only UID changed by the 35-gold transaction. Layout probes cycle through card variants in five- to twelve-card hands and the three-card draft, paired enemy statuses, and large ledger grids up to 60 cards and 28 relics.
+## Full expeditions
 
-The isolated final-boss regression deliberately uses a high-HP/high-Focus fixture to test the terminal transition; it is not the clean-start balance simulation. Browser instrumentation reports **zero console errors, zero external requests and zero failed requests**. Requests outside the local static origin are actively blocked during QA.
+Six clean starts in the test suite use a deterministic card-ranking player. Each run checks that the three observed Phase II identities match the three map crowns. An independent two-play lookahead simulation also completed all six starts using only legal actions, without granting resources or skipping rooms.
 
-A separate browser expedition passed from the ordinary opening: seed 20261212, 45 rooms, three phase transitions, three boss kills, 41 Syzygies, final HP 104 and Grade S with score 3,720. It used the available fusion offer, played a fused card seven times and traversed combat, rewards, map, forge, event and merchant screens without granting itself any statistics. Solar Eclipse+ earned MVP with 129 direct damage. Peak Syzygy totaled 165 and Act III boss damage taken was zero. Console errors and external requests were both zero.
+| Stargazer | Seed 73 | Seed 20261212 |
+| --- | --- | --- |
+| Aurelia | 45/45, 3 crowns | 45/45, 3 crowns |
+| Cassian | 45/45, 3 crowns | 45/45, 3 crowns |
+| Nerissa | 45/45, 3 crowns | 45/45, 3 crowns |
 
-## Screenshots and judge view
+Seed 73 selects Gilt Regent, Nadir Weaver and Astral Viceroy. Seed 20261212 selects Chrono Seraph, Eclipse Leviathan and Zenith Archon.
 
-Four actual 1280x800 JPEG browser captures are named in `shots.json`, each smaller than 256 KiB. Repeat captures are byte-identical. Bounds and pairwise intersection checks on the principal panels, cards and impact numbers found no conflicts. The four archive states are explicitly documented in README; no screenshot-specific HTML or image-painted controls are used. Both the first skirmish and the Solar Corona finale sample the live strike animation at 260 ms and resume motion on interaction. The map and forge show Act II floors 8 and 9. Source and rendered pages were checked for native form fields.
+## Chromium regression
 
-The local verifier executes the actual bundled `server/judging/dossier-view.ts` functions in memory, rather than approximating its allocation. It checks all 11 source sections are whole in the canonical dossier, source bytes are below 146,000, all 11 headings and at least 11 declaration lines survive the 1,248 JSON-byte budget, and two independent `main.ts` output trees produce the same dossier digest.
+Chromium 141 passed 18 browser checks. Controls include mouse and keyboard selection, Space, reload and resume, card aim, keys 1–5, Q/W/A/S, E, M, D and Escape. The checks cover both fusion hubs, live turn previews, draft, forge, merchant, branch navigation, boss victory, defeat and restart. An isolated high-HP/high-Focus boss fixture checks the end screen separately from normal play.
 
-The official judge layout is 768x642: a 768x480 cover, a 4-pixel gap, and three 253x158 images. A 1536x1284 contact sheet uses the same composition for human audit. The 137,772 non-vendor source bytes are present in full. The separate v1 outline uses 1,230 of 1,248 JSON bytes for 11 headings and 11 declarations; its cut marker refers to the condensed view, not to the canonical source sections.
+Bounds were checked at 1280×800 and 768×642. Layout probes exercised the card pool in hands of 5 through 12 and three-card drafts, all event panels, 50 owned relics and a final deck of 65 cards. The header shows at most eight medals plus the full count. The map and summary grids show all 50. No native select, input or textarea fields were found.
 
-## Packaging and official pre-submit check
+A separate ordinary browser start with Aurelia, seed 20261212, cleared 45 rooms and three Phase II bosses. It played a fusion six times, triggered 29 Syzygies and scored 3,460 (Grade S), ending at 72 HP. Gnomon Edge dealt 112 direct damage and the largest Syzygy totaled 156. Both browser runs recorded zero console errors, page errors, external requests and failed requests.
 
-Build output, QA reports, contact sheets and transcript archives are kept outside the submitted source tree. The transcript archive explicitly includes parent session `01a265f7-e275-7f60-af32-55be37d4d51c` and fork session `01a265fa-6692-7903-a8a9-8db6b1502374`.
+## Captures and packaging
 
-This kit exposes the official pre-submit gate as `makefun check`, not a `gate` command. The server-only public-repository, ownership, creation-time, pushed-commit and duplicate-entry checks cannot be completed by offline QA. The v4.0 handoff is local only; no push or competition submission is performed.
+Each 1280×800 JPEG came from the playable checkpoint in `shots.json`. Repeated Chromium captures matched byte for byte. Bounds and intersection checks found zero conflicts among the principal HUD panels, cards, impact labels and selection controls. The skirmish and finale sample a Syzygy at 260 ms. The selection screen and Act III chart are independent states, not intervening frames of one run.
+
+| File | Bytes | Scene |
+| --- | ---: | --- |
+| 1-combat-astrolabe.jpg | 232769 | Act I, floor 5 |
+| 2-select-stargazer.jpg | 232635 | Choose your Stargazer |
+| 3-star-chart-map.jpg | 228528 | Act III, floor 9, Astral Viceroy preview |
+| 4-boss-archon-finale.jpg | 233795 | Zenith Archon, Solar Corona |
+
+Two independent `node main.ts` builds produced the same canonical dossier. All 11 non-vendor sources are present in full (143,547 bytes). The local verifier ran the kit's bundled `dossier-view/v1` functions: 11 headings, 0 omitted, 11 declarations, 1,229 of 1,248 JSON bytes. Its cut marker refers to the condensed outline, not the source payload. The judge sheet is 768×642; the audit sheet is 1536×1284.
+
+The build, local reports, sheets and session archive are kept outside the submission tree after verification. Offline checks are distinct from server-only submission checks. No push or submission is part of this handoff.

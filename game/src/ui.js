@@ -1,5 +1,5 @@
 import { cardPool, cardOf, cardText, RINGS, fusionOf, FUSE_PRICE } from './cards.js';
-import { intentOf, actBoss } from './enemies.js';
+import { intentOf, actBoss, enemyPool, bossPool } from './enemies.js';
 import { routes, ROOM_NAMES, ACT_NAMES } from './map.js';
 import { RELICS, EVENTS, starForge as forgeMenu, shopStock } from './relics.js';
 import { STARGAZERS, cardCost, cardPower, forecast, rewardTarget, aimPreview } from './combat.js';
@@ -130,6 +130,11 @@ function portrait(i) {
     </g></svg>`;
 }
 
+export function scopeLine() {
+  const n = cardPool().length;
+  return `${STARGAZERS.length} STARGAZERS · ${n} CARDS (+${n} UPGRADES) · ${enemyPool().length} FOES · ${bossPool().length} TWO-PHASE BOSSES · ${RELICS.length} RELICS · ${EVENTS.length} EVENTS`;
+}
+
 function intro(s) {
   const choices = STARGAZERS.map(({id,hp,role,deck,relic},i)=>{
     const cards = deck.map(cardOf), r = RELICS.find(r=>r.id===relic);
@@ -140,9 +145,9 @@ function intro(s) {
       <span class="mix">${mix.join('')}</span>${cards[0].name} · ${cards.at(i?1:-1).name}
       <span class="starter">${relicIcons({relics:[relic]})}<span><b>${r.name}</b>${r.text}</span></span></button>`;
   });
-  return `<section class="observatory"><div>ASTROLABE GAMBIT　 /　 3 ACTS × 15 FLOORS　 /　 CONSTELLATION FUSION</div>
+  return `<section class="observatory"><div>ASTROLABE GAMBIT　 /　 ${s.map.length} ACTS × ${s.map[0].length} FLOORS　 /　 CONSTELLATION FUSION</div>
     <h1>CHOOSE YOUR STARGAZER</h1>
-    <p>3 STARGAZERS · 120 CARDS (+120 UPGRADES) · 30 FOES · 6 TWO-PHASE BOSSES · 50 RELICS · 20 EVENTS</p>
+    <p>${scopeLine()}</p>
     <div class="roster">${choices.join('')}</div>
     ${button('start','EMBARK EXPEDITION <kbd>SPACE</kbd>','','primary')}
     ${s.canResume ? button('resume','RESUME EXPEDITION','','secondary') : ''}</section>`;
