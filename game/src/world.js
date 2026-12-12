@@ -89,7 +89,6 @@ export function orrery3D(c) {
   const meridian = new T.PointLight('#ffcc55', 18, 8); meridian.position.set(0, 1.8, -2); table.add(meridian);
   const enemyRoot = new T.Group(); scene.add(enemyRoot);
   const models = [];
-  const anchorVec = new T.Vector3();
   const impact = new T.Group(); scene.add(impact);
   const lightMap = document.createElement('canvas');
   lightMap.width = lightMap.height = 128;
@@ -159,43 +158,121 @@ export function orrery3D(c) {
     });
     group.clear();
   }
+  const fire = new T.MeshBasicMaterial({ color:'#ff4012', toneMapped:false });
+  const glass = ['#fb4e87','#625aff','#09bcf2','#ffc250'].map(color =>
+    new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.56,flatShading:true,roughness:.26}));
+
   function makeConstruct(e, index, count) {
-    const body = new T.Group(); body.position.set((index - (count - 1) / 2) * 4.5, .2, -2.07);
-    body.scale.y = .94;
+    const body = new T.Group(), wings = [];
     enemyRoot.add(body);
-    const colored = new T.MeshStandardMaterial({ color: colors[index % 3], emissive: colors[index % 3], emissiveIntensity: .22, metalness: .6, roughness: .25 });
-    const core = mesh(new T.IcosahedronGeometry(e.boss ? .7 : .47, 0), colored, body, 0, 1.25);
-    core.userData.local = true;
-    torus(.83,.033,glow[index % 3],body,.23);
-    shine(body,colors[index % 3],1.15,0,1.32,.52).material.opacity = .34;
-    const orbit = mesh(new T.TorusGeometry(e.boss ? .99 : .75, .065, 8, 48), gold, body, 0, 1.25);
-    orbit.rotation.x = .3; orbit.rotation.y = .2;
-    mesh(new T.CylinderGeometry(.7, .85, .18, 8), bronze, body, 0, .15);
-    torus(.8, .035, brass, body, .28);
-    mesh(new T.ConeGeometry(.32, .56, 4), gold, body, 0, 2.08).rotation.z = Math.PI;
-    if (e.shape === 'seraph' || e.shape === 'moth') {
-      for (const sign of [-1, 1]) for (let j = 0; j < 3; j++) {
-        const wing = mesh(new T.BoxGeometry(.18, 1.3 - j * .2, .17), j % 2 ? ivory : brass, body, sign * (.6 + j * .19), 1.1 + j * .16, 0);
-        wing.rotation.z = sign * (.55 + j * .13);
+    const boss = e.boss, red = !!e.corona, pillar = e.shape === 'pylon';
+    body.position.set((index-(count-1)/2)*(pillar ? 4.96 : 4.5), .2, boss ? .56 : -2.07);
+    if (boss) body.scale.set(1.45,1.16,1.45);
+    else if (!pillar) body.scale.setScalar(.91);
+    let wheel;
+    const shard = (mat,x,y,z,w,h,angle=0,parent=body) => {
+      const blade = mesh(new T.OctahedronGeometry(1),mat,parent,x,y,z);
+      blade.scale.set(w,h,w*.72); blade.rotation.z = angle;
+      return blade;
+    };
+    const band = (mat,y,a,b,h) => mesh(new T.CylinderGeometry(a,b,h,8),mat,body,0,y);
+    const eye = (mat,x,y,z,r) => mesh(new T.IcosahedronGeometry(r,1),mat,body,x,y,z);
+    const sides = [-1,1];
+    const hue = red || pillar ? fire : glow[0];
+    band(bronze,.08,.82,.92,.15);
+    torus(.81,.04,gold,body,.16);
+    if (boss || e.shape === 'sentinel') {
+      // Interlocking armour, split visor and a floating pair of kite shields.
+      for (const k of sides) {
+        shard(cobalt,k*.29,.64,0,.33,.62,-k*.1);
+        shard(gold,k*.32,.62,.17,.21,.5,-k*.18);
+        eye(brass,k*.58,1.38,.01,.37);
+        shard(gold,k*.64,1.52,.16,.32,.42,-k*.51);
+        if (boss) {
+          shard(brass,k*.89,1.08,.15,.16,.49,k*.72);
+          eye(hue,k*1.19,.77,.18,.15);
+          shard(gold,k*1.22,1.04,.16,.07,.76,-k*.09);
+        } else {
+          shard(gold,k*1.04,1.23,.26,.52,1.08,-k*.14);
+          shard(cobalt,k*1.04,1.24,.39,.42,.88,-k*.14);
+          shard(gem,k*1.04,1.24,.66,.09,.52,-k*.14);
+        }
       }
+      band(brass,1.28,.72,.42,.78);
+      for (let j=0;j<3;j++) shard(j%2 ? gold : boss ? night : cobalt,0,1.18+j*.15,.48+j*.06,.63,.38);
+      band(gold,1.91,.33,.39,.6);
+      band(night,1.96,.39,.41,.21);
+      for (const k of sides) {
+        shard(boss ? hue : gem,k*.15,1.95,.37,.047,.13,-k*1.22);
+        shard(gold,k*.36,2.13,0,.11,.41,-k*.36);
+      }
+      shard(gold,0,2.13,.37,.08,.43);
+      shard(boss ? hue : gem,0,1.37,.84,.17,.26);
+      shine(body,boss ? '#ff550c' : '#34dcff',1.1,0,1.38,.94);
     } else if (e.shape === 'jackal') {
-      for (const sign of [-1, 1]) {
-        const ear = mesh(new T.ConeGeometry(.19, .8, 4), gold, body, sign * .38, 1.95); ear.rotation.z = -sign * .3;
-        mesh(new T.BoxGeometry(.18, .75, .22), brass, body, sign * .45, .65);
+      body.rotation.y = .42;
+      eye(brass,0,1.13,-.29,.77).scale.set(1,.83,1.57);
+      for (const k of sides) {
+        for (const end of sides) {
+          const z = end*.74;
+          eye(bronze,k*.64,1.06,z,.38);
+          shard(gold,k*.84,.86,z,.3,.64,k*.82);
+          eye(brass,k*1.21,.55,z,.21);
+          shard(brass,k*1.1,.38,z+.13,.18,.48,-k*.4);
+          shard(ivory,k*1.03,.13,z+.42,.14,.46).rotation.x = 1.34;
+        }
+        shard(gold,k*.51,1.77,.43,.23,.65,-k*.44);
+        shard(brass,k*.76,1.09,1.07,.18,.7,-k*.79);
+        shard(glow[0],k*1.19,1.42,1.32,.1,.79,-k*.36);
+        shard(ivory,k*1.29,1.46,1.32,.1,.83,-k*.36);
       }
-      mesh(new T.ConeGeometry(.34, .7, 4), bronze, body, 0, 1.35, .48).rotation.x = Math.PI / 2;
-    } else if (e.shape === 'sentinel') {
-      mesh(new T.BoxGeometry(1.15, 1.05, .5), brass, body, 0, 1.1, -.15);
-      mesh(new T.BoxGeometry(.55, .25, .56), colored, body, 0, 1.68, .1);
-      for (const sign of [-1, 1]) mesh(new T.BoxGeometry(.3, .9, .35), bronze, body, sign * .75, .9);
+      eye(bronze,0,1.35,.72,.65);
+      shard(brass,0,1.31,1.13,.53,.55);
+      for (const k of sides) shard(glow[0],k*.27,1.47,1.42,.09,.24,-k*1.17);
+      shard(glow[0],0,1.12,1.48,.18,.2);
+      shine(body,'#ff6300',1.65,0,1.23,1.61);
+    } else if (pillar) {
+      for (let i=0;i<3;i++) band(i===1 ? fire : gold,.27+i*.16,.63-i*.09,.72-i*.09,.15);
+      shard(fire,0,1.49,0,.56,1.07);
+      shard(glow[0],0,1.5,.2,.32,.89);
+      torus(.7,.045,gold,body,1.46).rotation.x = 1.13;
+      for (const k of sides) shard(gold,k*.46,1.28,0,.14,.84,-k*.35);
+      shine(body,'#ff3800',2.8,0,1.57,.71);
     } else {
-      const o = mesh(new T.TorusGeometry(.85, .045, 8, 48), colored, body, 0, 1.25); o.rotation.y = Math.PI / 2;
-      for (let n = 0; n < 6; n++) {
-        const a = n * Math.PI / 3;
-        mesh(new T.OctahedronGeometry(.13), gold, body, Math.cos(a) * .87, 1.25 + Math.sin(a) * .87, 0);
+      shard(gold,0,1.33,0,.44,1.16);
+      shard(glow[1],0,1.39,.25,.29,.87);
+      eye(gold,0,2.05,0,.28);
+      for (const k of sides) shard(gem,k*.28,2.33,0,.055,.43,-k*.68);
+      shine(body,'#c44aff',1.4,0,1.42,.5);
+    }
+    if (boss || ['moth','seraph'].includes(e.shape)) {
+      for (const k of sides) {
+        const fan = new T.Group(); wings.push(fan); body.add(fan);
+        fan.position.set(k*(boss ? .53 : .12),1.38,-.18);
+        for (let j=0;j<5;j++) {
+          const a = (boss ? 1.06 : .94)+j*.35, len = (boss ? 1.32 : .96)-j*.105;
+          const x = k*Math.sin(a)*len, y = Math.cos(a)*len;
+          shard(gold,x,y,0,.27,len,-k*a,fan);
+          shard(red ? j%2 ? fire : glow[0] : glass[(j+2)%4],x,y,.095,.214,len*.87,-k*a,fan);
+          shard(ivory,x*1.52,y*1.52,.16,.047,len*.31,-k*a,fan);
+        }
       }
     }
-    models.push({ body, core, orbit });
+    if (boss || e.shape === 'orb') {
+      wheel = new T.Group(); body.add(wheel);
+      wheel.position.set(0,boss ? 1.73 : 1.36,-.5);
+      wheel.rotation.x = -.37;
+      if (boss) {
+        mesh(new T.CircleGeometry(.95,64),night,wheel);
+        shine(body,red ? '#ff3300' : '#ffbf36',7.4,0,1.66,-.92);
+      }
+      for (const r of [.95,1.1]) torus(r,.046,r===.95 ? hue : gold,wheel).rotation.x = 0;
+      for (let j=0;j<24;j++) {
+        const a = j*Math.PI/12;
+        shard(j%2 ? gold : hue,Math.sin(a)*1.16,Math.cos(a)*1.16,0,.064,j%2 ? .31 : .15,-a,wheel);
+      }
+    }
+    models.push({ body,wheel,wings,pillar,boss });
   }
   function rebuildTokens(s) {
     tokenGroups.forEach(disposeGroup);
@@ -222,7 +299,7 @@ export function orrery3D(c) {
   function arc(r, slot, index) {
     const a = slot * Math.PI / 3 + Math.PI / 2;
     const p = table.localToWorld(new T.Vector3(Math.cos(a)*radii[r], .69, Math.sin(a)*radii[r]));
-    const q = models[index].body.position.clone(); q.y = 1.38; q.z += .44;
+    const q = models[index].body.position.clone(); q.y = 1.38; q.z += models[index].boss ? 1.16 : .44;
     const mid = p.clone().lerp(q,.52); mid.y += index === 1 ? 1.15 : 2.85;
     mid.x += Math.abs(q.x) < .1 ? 1.75 : -Math.sign(q.x)*1.22;
     const color = r === 1 ? '#1268ff' : '#ffac13';
@@ -260,8 +337,17 @@ export function orrery3D(c) {
     },
     update(s, t, dt = 1 / 60, snap = false) {
       const ek = s.enemies.map(e => e.id).join(',');
-      if (ek !== enemyKey) { disposeGroup(impact); disposeGroup(enemyRoot); models.length = 0; enemyKey = ek; s.enemies.forEach((e, i) => makeConstruct(e, i, s.enemies.length)); }
-      sage.visible = s.phase === 'combat'; ward.visible = s.block > 0;
+      if (ek !== enemyKey) {
+        disposeGroup(impact); disposeGroup(enemyRoot); models.length = 0; enemyKey = ek;
+        s.enemies.forEach((e, i) => makeConstruct(e, i, s.enemies.length));
+        const red = s.enemies.some(e => e.corona);
+        blue.color.set(red ? '#39091c' : '#152b47');
+        dark.color.set(red ? '#300c1e' : '#0b2034');
+        scene.fog.color.set(red ? '#62081c' : '#10233d');
+        rim.color.set(red ? '#ff3607' : '#76bfea'); rim.intensity = red ? 260 : 70;
+        dust.material.size = red ? .059 : .025;
+      }
+      sage.visible = s.phase === 'combat'; ward.visible = s.block > 0 || s.ward > 0;
       enemyRoot.visible = impact.visible = sage.visible;
       age += dt;
       const tk = s.rings.map(r => r.map(v => `${v.uid}:${v.slot}:${v.spent}`).join(',')).join('|');
@@ -273,10 +359,13 @@ export function orrery3D(c) {
       }
       models.forEach((m, i) => {
         m.body.visible = s.enemies[i]?.hp > 0 || (m.hit && age < .46);
-        m.body.rotation.x = m.hit ? -.32 * Math.sin(Math.min(1,age/.62) * Math.PI) : 0;
-        m.body.rotation.z = m.hit ? .12 * Math.sin(Math.min(1,age/.62) * Math.PI) : 0;
+        const recoil = m.hit ? Math.sin(Math.min(1,age/.62)*Math.PI) : 0;
+        m.body.rotation.x = -.1 * recoil;
+        m.body.rotation.z = (m.boss ? .025 : .09) * recoil;
         m.body.position.y = .15 + Math.sin(t * 1.1 + i * 2) * .07;
-        m.core.rotation.y = t * .32; m.core.rotation.z = t * .13; m.orbit.rotation.z = t * .25 + i;
+        if (m.pillar) m.body.position.z = -.98 + Math.sin(t+i)*.43;
+        if (m.wheel) m.wheel.rotation.z = t*.39;
+        m.wings.forEach((wing,j) => { wing.rotation.y = (j ? 1 : -1)*(.18+.24*Math.sin(2.6*t)); });
       });
       rose.rotation.y = t * .22; halo.rotation.z = t * .12;
       beamMat.opacity = .65 + Math.sin(t * 2) * .15 + flash * .2;
@@ -293,11 +382,6 @@ export function orrery3D(c) {
         }
       }
       renderer.render(scene, camera);
-    },
-    projectEnemy(index) {
-      if (!models[index]) return null;
-      models[index].body.getWorldPosition(anchorVec); anchorVec.y += 2.65; anchorVec.project(camera);
-      return { x: (anchorVec.x + 1) * w / 2, y: (1 - anchorVec.y) * h / 2 };
     },
     dispose() {
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && !Array.isArray(o.material)) o.material.dispose(); });

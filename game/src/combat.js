@@ -1,5 +1,5 @@
 import { cardOf, fusionOf, FUSE_PRICE } from './cards.js';
-import { enemyPool, bossPool, makeEnemy, enemyTurn } from './enemies.js';
+import { enemyPool, bossPool, makeEnemy, enemyTurn, loseHp, awaken } from './enemies.js';
 import { buildMap, nextRooms } from './map.js';
 import { RELICS, FORGE, EVENTS, modifiers, draftCards, shopStock } from './relics.js';
 
@@ -90,11 +90,12 @@ export function aimPreview(s, i) {
   if (!before) return null;
   const next = structuredClone(s);
   if (!playCard(next, i)) return null;
-  const after = next.enemies[index];
+  const after = before.boss ? next.enemies.find(e => e.boss) : next.enemies[index];
   const hits = next.fx.filter(f => f.id > s.revision).flatMap(f => f.strikes || []).filter(h => h.index === index);
   if (!hits.length) return null;
-  const blocked = before.block - after.block;
-  const damage = hits.reduce((sum,h) => sum + h.dealt,0) - blocked;
+  const total = hits.reduce((sum,h) => sum + h.dealt,0);
+  const blocked = Math.min(before.block, total);
+  const damage = before.phase === 1 ? before.hp - after.hp : total - blocked;
   return { index, damage, blocked, lethal:after.hp === 0, burn:after.burn-before.burn, frail:after.frail-before.frail };
 }
 
@@ -151,8 +152,9 @@ export function startCombat(s, ids) {
   const pool = enemyPool().slice((s.act - 1) * 6, s.act * 6);
   const index = Math.floor(random(s) * pool.length);
   const choices = ids || (s.roomType === 'boss' ? [bossPool()[s.act - 1].id] : [pool[index].id, ...(s.floor > 3 ? [pool[(index + 2) % pool.length].id] : [])]);
-  if (!ids && s.roomType === 'elite' && s.floor >= 7) choices.push(pool[(index + 4) % pool.length].id);
+  if (!ids && s.roomType === 'elite' && s.floor >= 5) choices.push(pool[(index + 4) % pool.length].id);
   s.enemies = choices.map(id => makeEnemy(id, s.act, s.roomType === 'elite'));
+  if (s.roomType === 'boss') s.enemies[0].phase = 1;
   s.phase = 'combat'; s.target = 0; s.turn = 1; s.cardsPlayed = 0; s.tideDraw = false;
   s.damageAtEntry = s.stats.damageTaken;
   s.block = Math.max(0, (m.startBlock || 0) - (s.relics.includes('hollow-sun') ? 1 : 0));
@@ -161,6 +163,7 @@ export function startCombat(s, ids) {
   s.rings = [[], [], []]; s.angles = [0, 0, 0]; s.hand = []; s.discard = []; s.exhaust = [];
   s.draw = shuffle(s, s.deck.map(c => ({ ...c })));
   drawCards(s, 5 + (m.openingDraw || 0));
+  if (s.relics.includes('brass-mnemonic')) s.discard = s.hand.slice(0,5).map(c => ({ ...c, uid:++s.uid, echo:true }));
   notice(s, s.roomType === 'boss' ? 'ACT BOSS AWAKENS' : 'YOUR TURN - CHART YOUR ORBIT', 'start');
 }
 
@@ -226,19 +229,21 @@ function damageEnemy(e, amount) {
   const total = hitPower(e, amount);
   const blocked = Math.min(e.block, total);
   e.block -= blocked;
-  e.hp = Math.max(0, e.hp - total + blocked);
+  loseHp(e, total - blocked);
   return total;
 }
 
 export function endTurn(s) {
   if (s.phase !== 'combat') return false;
   s.discard.push(...s.hand.splice(0));
+  const wave = s.enemies;
   rotateRings(s);
   if (checkOutcome(s)) return true;
   const hp = s.hp;
   s.hp = Math.max(0, s.hp - s.burn);
   s.burn = Math.max(0, s.burn - 1);
-  enemyTurn(s);
+  // Newly summoned pylons must telegraph before their first attack.
+  if (wave === s.enemies) enemyTurn(s);
   s.stats.damageTaken += hp - s.hp;
   if (checkOutcome(s)) return true;
   const m = modifiers(s);
@@ -255,6 +260,15 @@ export function endTurn(s) {
 export function checkOutcome(s) {
   if (s.phase !== 'combat') return false;
   if (s.hp <= 0) { finishRun(s, false); return true; }
+  const boss = s.enemies.find(e => e.boss);
+  if (boss?.phase === 1 && boss.hp <= boss.maxHp / 2) {
+    s.enemies = awaken(boss, s.act);
+    s.target = 1;
+    s.stats.awakened = (s.stats.awakened || 0) + 1;
+    notice(s, 'PHASE II - ' + boss.corona.toUpperCase(), 'gear');
+    return false;
+  }
+  if (boss?.phase === 2 && !boss.hp) s.enemies.forEach(e => { e.hp = 0; });
   if (s.enemies.some(e => e.hp > 0)) {
     if (!s.enemies[s.target]?.hp) s.target = s.enemies.findIndex(e => e.hp > 0);
     return false;
@@ -341,6 +355,7 @@ export function buyUpgrade(s, id, uid) {
     const candidates = s.deck.filter(c => !c.plus).sort((a, b) => (b.uid === uid) - (a.uid === uid));
     if (candidates.length < u.value) return false;
     candidates.slice(0, u.value).forEach(c => forgeCard(s, c.uid));
+    if (id === 'star-etch') s.etched = candidates[0].uid;
   }
   s.gold -= u.cost; s.upgrades.push(id);
   if (u.key === 'maxHp') { s.maxHp += u.value; s.hp += u.value; }
@@ -369,6 +384,10 @@ export function chooseEvent(s, index) {
   if (s.phase !== 'event') return false;
   const c = EVENTS[s.eventIndex]?.choices[index];
   if (!c || s.gold + (c.gold || 0) < 0) return false;
+  if (c.offer) {
+    if (!s.relics.includes(c.offer)) return false;
+    s.relics.splice(s.relics.indexOf(c.offer),1);
+  }
   s.gold += c.gold || 0; s.maxHp += c.hp || 0;
   s.hp = Math.min(s.maxHp, s.hp + (c.hp || 0) + (c.heal || 0)) - (c.hurt || 0);
   if (c.card) addCard(s, c.card);

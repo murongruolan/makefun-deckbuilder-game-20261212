@@ -6,6 +6,7 @@ import { buildMap, nextRooms, routes } from '../game/src/map.js';
 import { RELICS, FORGE, EVENTS, modifiers } from '../game/src/relics.js';
 import * as C from '../game/src/combat.js';
 import { checkpoint } from '../game/src/main.js';
+import { socketIds } from '../game/src/ui.js';
 
 function arena(seed = 73) {
   const s = C.createRun(seed);
@@ -17,7 +18,8 @@ function arena(seed = 73) {
 
 function conserved(s) {
   const all = [...s.draw, ...s.hand, ...s.discard, ...s.exhaust];
-  assert.equal(all.length, s.deck.length, 'combat cards must be conserved');
+  assert.equal(all.filter(c => !c.echo).length, s.deck.length, 'owned cards must be conserved');
+  assert.equal(all.filter(c => c.echo).length,s.relics.includes('brass-mnemonic') ? 5 : 0);
   assert.equal(new Set(all.map(c => c.uid)).size, all.length, 'a card cannot occur in two piles');
   assert.ok(s.energy >= 0 && s.hp >= 0 && s.hp <= s.maxHp);
   for (const r of s.rings) { assert.ok(r.length <= 6); assert.equal(new Set(r.map(t => t.slot)).size, r.length); }
@@ -168,6 +170,7 @@ test('run victory and defeat, act transition and save/restore', () => {
   for (let act = 1; act <= 3; act++) {
     for (let floor = 1; floor <= 15; floor++) {
       const n = nextRooms(s)[0]; assert.ok(n); C.enterRoom(s, n.id);
+      if (s.roomType === 'boss') { s.enemies[0].hp /= 2; C.checkOutcome(s); }
       if (s.phase === 'combat') { s.enemies.forEach(e => { e.hp = 0; }); C.checkOutcome(s); }
       if (s.phase === 'event') C.chooseEvent(s, 0); else C.leaveRoom(s);
     }
@@ -180,12 +183,18 @@ test('run victory and defeat, act transition and save/restore', () => {
 });
 
 test('archive checkpoints are deterministic, playable and accurately scored', () => {
-  for (const name of ['combat', 'map', 'draft', 'forge', 'shop', 'summary']) assert.deepEqual(checkpoint(name, 20261212), checkpoint(name, 20261212));
+  for (const name of ['combat', 'map', 'draft', 'forge', 'shop', 'summary','finale']) assert.deepEqual(checkpoint(name, 20261212), checkpoint(name, 20261212));
   conserved(checkpoint('combat', 20261212));
+  const final = checkpoint('finale',20261212);
+  conserved(final);
+  assert.deepEqual(final.enemies.map(e => e.hp), [18,148,18]);
+  assert.equal(intentOf(final.enemies[1]).label,'ATK 14 × 3');
+  assert.equal(C.forecast(final).loss,20);
+  assert.equal(final.stats.awakened,3);
   const s = checkpoint('summary', 20261212);
   assert.equal(s.ledger.score, 2840); assert.equal(s.ledger.grade, 'S');
   assert.deepEqual(s.stats.mvp, { name:'Sunlance+', damage:96 });
-  assert.deepEqual(s.stats.peak, { multiplier:2.5, damage:102 });
+  assert.deepEqual(s.stats.peak, { multiplier:2.5, damage:234 });
   assert.deepEqual(s.stats.bestBoss,{ act:3, loss:0 });
 });
 
@@ -265,13 +274,13 @@ test('Fusion safely replaces full sockets and joins an existing third orbit', ()
 test('Aim is pure and predicts focused shield, status, overkill, retarget and unavailable plays', () => {
   const s = checkpoint('combat',20261212);
   const before = structuredClone(s);
-  assert.deepEqual(C.aimPreview(s,0),{ index:0, damage:48, blocked:0, lethal:true, burn:2, frail:0 });
+  assert.deepEqual(C.aimPreview(s,0),{ index:0, damage:28, blocked:0, lethal:true, burn:4, frail:0 });
   assert.equal(C.aimPreview(s,1),null);
   assert.deepEqual(s,before);
   s.target = 1;
-  assert.deepEqual(C.aimPreview(s,0),{ index:1, damage:40, blocked:8, lethal:false, burn:2, frail:0 });
+  assert.deepEqual(C.aimPreview(s,0),{ index:1, damage:20, blocked:8, lethal:false, burn:4, frail:0 });
   assert.ok(C.playCard(s,0));
-  assert.equal(s.enemies[1].hp,8);
+  assert.equal(s.enemies[1].hp,42);
   s.energy=0; assert.equal(C.aimPreview(s,0),null);
 });
 
@@ -318,11 +327,102 @@ test('Best boss compares unhealed losses, ignores defeat and prefers the latest 
   for (const [act,loss] of [[1,8],[2,12],[3,8]]) {
     s.act=act; C.startCombat(s);
     s.enemies[0].pattern=[{ kind:'attack',value:loss }]; s.enemies[0].strength=0;
-    C.endTurn(s); s.enemies[0].hp=0; C.checkOutcome(s);
+    C.endTurn(s); s.enemies[0].hp/=2; C.checkOutcome(s);
+    s.enemies[1].hp=0; C.checkOutcome(s);
     assert.deepEqual(s.stats.bestBoss,{ act:act === 3 ? 3 : 1, loss:8 });
   }
   s.hp=1; C.startCombat(s); C.endTurn(s);
   assert.equal(s.phase,'lost'); assert.equal(s.stats.bestBoss.loss,8);
+});
+
+for (const act of [1,2,3]) test('Phase II gates overkill once, summons independent pylons and collapses on boss defeat: Act '+act, () => {
+  const s = C.createRun(73);
+  Object.assign(s,{act, roomType:'boss'});
+  C.startCombat(s);
+  const boss = s.enemies[0];
+  s.focus = 200; s.hand[0].id = 'binary-star';
+  assert.equal(C.aimPreview(s,0).damage,boss.maxHp/2);
+  assert.equal(C.aimPreview(s,0).lethal,false);
+  assert.ok(C.playCard(s,0));
+  assert.equal(boss.hp,boss.maxHp/2);
+  assert.equal(s.target,1);
+  assert.equal(s.enemies[1],boss);
+  assert.equal(boss.phase,2);
+  assert.equal(boss.block,[10,22,56][act-1]);
+  assert.equal(boss.strength,act+1);
+  assert.notEqual(s.enemies[0],s.enemies[2]);
+  assert.equal(s.enemies[2].name,'Corona Pylon');
+  const restored = C.loadRun({getItem:()=>JSON.stringify(s)});
+  assert.equal(C.checkOutcome(restored),false);
+  assert.equal(restored.stats.awakened,1);
+  restored.hand[0].id='strike';
+  assert.ok(C.playCard(restored,0));
+  assert.equal(restored.phase,'reward');
+  assert.equal(restored.stats.bosses,1);
+  assert.ok(restored.enemies.every(e=>!e.hp));
+});
+
+test('Burn and a turn-ending Syzygy cannot skip the phase or cause untelegraphed hits', () => {
+  for (const burn of [0,99]) {
+    const s = C.createRun();
+    s.roomType='boss'; C.startCombat(s);
+    s.enemies[0].hp=81; s.enemies[0].burn=burn;
+    if (!burn) { C.slotToken(s,0,'strike'); C.slotToken(s,1,'eclipse-prism'); }
+    assert.equal(C.forecast(s).loss,0);
+    C.endTurn(s);
+    assert.equal(s.stats.awakened,1); assert.equal(s.stats.damageTaken,0);
+    assert.deepEqual(s.enemies.map(e=>e.step),[0,0,0]);
+    const loss = C.forecast(s).loss;
+    assert.ok(loss>0); C.endTurn(s); assert.equal(s.stats.damageTaken,loss);
+  }
+});
+
+test('clickable socket cycle filters partners, preserves etch UID and refreshes after a fusion', () => {
+  const s = checkpoint('draft',20261212);
+  const initial = socketIds(s,[]);
+  assert.deepEqual(initial,[1,2,5]);
+  const b = socketIds(s,initial,1);
+  assert.deepEqual(b,[1,3,5]);
+  const a = socketIds(s,b,0);
+  assert.deepEqual(a,[2,3,5]);
+  assert.ok(C.fuseCards(s,...a));
+  assert.equal(s.deck.at(-1).id,'lunar-veil');
+  const next = socketIds(s,a,2);
+  assert.deepEqual(next,[1,4,6]);
+  assert.ok(C.buyUpgrade(s,'star-etch',next[2]));
+  assert.equal(s.deck.find(c=>c.uid===6).plus,true);
+  assert.equal(s.deck.find(c=>c.uid===5).plus,false);
+  assert.equal(s.gold,100);
+});
+
+test('the Sextant may be exchanged for vitality and later claimed at a relic altar', () => {
+  const s = C.createRun();
+  s.eventIndex = EVENTS.findIndex(e => e.choices.some(c=>c.offer === 'brass-sextant'));
+  s.phase = 'event';
+  assert.ok(C.chooseEvent(s,1));
+  assert.equal(s.maxHp,76);
+  assert.equal(s.relics.length,0);
+  s.phase = 'event';
+  assert.equal(C.chooseEvent(s,1),false);
+  assert.equal(s.maxHp,76);
+  C.startCombat(s);
+  s.enemies[0].hp=0;
+  C.checkOutcome(s);
+  assert.equal(s.rewardRelic,'brass-sextant');
+  assert.ok(C.takeRelic(s));
+  assert.equal(modifiers(s).combo,6);
+});
+
+test('Mnemonic echoes use fresh UIDs and disappear between combats', () => {
+  const s = C.createRun();
+  C.gainRelic(s,'brass-mnemonic');
+  C.startCombat(s);
+  assert.deepEqual(s.discard.map(c=>c.id),s.hand.map(c=>c.id));
+  const old = s.discard.map(c=>c.uid);
+  conserved(s);
+  C.startCombat(s);
+  assert.ok(s.discard.every(c=>!old.includes(c.uid)));
+  conserved(s);
 });
 
 test('aligned card power equals actual hits, guard, burn and draw for every card variant', () => {

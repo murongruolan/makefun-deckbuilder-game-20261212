@@ -7,6 +7,8 @@ export function starMap(sd) {
       let type = f === 14 ? 'boss' : f === 0 ? 'combat' : roll < .38 ? 'combat' : roll < .53 ? 'event' : roll < .69 ? 'forge' : roll < .84 ? 'merchant' : 'elite';
       if (f === 2 && lane === 0) type = 'forge';
       if (f === 4 && lane === 2) type = 'merchant';
+      if (a === 0 && f === 4 && lane === 1) type = 'elite';
+      if (a === 1 && f === 8 && lane) type = lane === 1 ? 'forge' : 'elite';
       return { id: `${a + 1}-${f + 1}-${lane}`, act: a + 1, floor: f + 1, lane, type,
         next: f === 14 ? [] : f === 13 ? [`${a + 1}-15-0`] : [lane, (lane + 1) % 3].map(l => `${a + 1}-${f + 2}-${l}`) };
     });
@@ -29,4 +31,4 @@ export function routes(s) {
 }
 
 export const ROOM_NAMES = { combat: 'COMBAT', elite: 'ELITE', forge: 'STAR FORGE', merchant: 'MERCHANT', event: 'ASTRAL EVENT', boss: 'ACT BOSS' };
-export const ACT_NAMES = ['The Gilded Dawn', 'The Indigo Sea', 'The Last Meridian'];
+export const ACT_NAMES = ['The Gilded Dawn', 'The Umbral Meridian', 'The Last Meridian'];

@@ -1,12 +1,14 @@
+export function orbitCards() {
+  return CARDS.map(c => ({ ...c }));
+}
+
+export { orbitCards as cardPool };
+
 export function fusionOf(a,b){
   if (!a || !b) return null;
   const x = cardOf(a), y = cardOf(b);
   if (x.fused || y.fused || x.ring === y.ring) return null;
   return cardOf(FUSIONS.find(f => f.orbits.includes(x.ring) && f.orbits.includes(y.ring)));
-}
-
-export function cardPool() {
-  return CARDS.map(c => ({ ...c }));
 }
 
 // These finished constellations are crafted, never rolled in a draft or shop.
@@ -61,14 +63,14 @@ const ECLIPSE = [
 const TIDAL = [
   ['guard', 'Guard', 1, { block: 6 }, 'ward'],
   ['tidal-aegis', 'Tidal Aegis', 1, { block: 12, draw: 1 }, 'draw'],
-  ['pearl-bastion', 'Pearl Bastion', 2, { block: 18 }, 'ward'],
+  ['pearl-bastion', 'Chrono Aegis', 2, { block: 18 }, 'ward'],
   ['neap-tide', 'Neap Tide', 0, { block: 3 }, 'ward'],
   ['undertow', 'Undertow', 1, { block: 5, damage: 6 }, 'chain'],
   ['salt-compass', 'Salt Compass', 1, { block: 4, rotate: 1 }, 'shift'],
   ['lunar-harbor', 'Lunar Harbor', 2, { block: 10, ward: 8 }, 'ward'],
   ['foam-script', 'Foam Script', 0, { draw: 2, exhaust: true }, 'draw'],
   ['blue-hour', 'Blue Hour', 1, { block: 5, focus: 1 }, 'focus'],
-  ['spring-tide', 'Spring Tide', 2, { block: 12, draw: 2 }, 'draw'],
+  ['spring-tide', 'Nova Tide', 2, { block: 12, draw: 2 }, 'draw'],
   ['coral-lock', 'Coral Lock', 1, { block: 9, frail: 1 }, 'frail'],
   ['ocean-memory', 'Ocean Memory', 1, { block: 4, recover: 1, exhaust: true }, 'recover'],
   ['seabed-vault', 'Seabed Vault', 2, { block: 14, gold: 8, exhaust: true }, 'gold'],
@@ -96,7 +98,7 @@ const ASTROLABE = [
   ['axial-ward', 'Axial Ward', 1, { ward: 10 }, 'ward'],
   ['three-body', 'Three Body', 2, { seed: true, exhaust: true }, 'syzygy'],
   ['clockmaker', 'Clockmaker', 2, { rotate: 3, energy: 1, exhaust: true }, 'shift'],
-  ['astral-reckoning', 'Astral Reckoning', 3, { damage: 24, all: true, rotate: 1, exhaust: true }, 'syzygy']
+  ['astral-reckoning', 'Astral Surge', 3, { damage: 24, all: true, rotate: 1, exhaust: true }, 'syzygy']
 ];
 const CARDS = [SOLAR, ECLIPSE, TIDAL, ASTROLABE].flatMap((list, type) =>
   list.map(([id, name, cost, effect, tag]) => ({ id, name, cost, ring: [0, 1, 2, 1][type], type, tag, ...effect }))

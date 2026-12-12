@@ -1,9 +1,11 @@
 export function foeIntents(s){
   for (const e of s.enemies) {
     if (e.hp <= 0) continue;
-    e.hp -= Math.min(e.hp, e.burn || 0);
+    loseHp(e, e.burn || 0);
+    if (!e.hp && e.phase === 2) break;
     e.burn = Math.max(0, (e.burn || 0) - 1);
     if (e.hp <= 0) continue;
+    if (e.phase === 1 && e.hp <= e.maxHp / 2) continue;
     e.block = 0;
     const p = intentOf(e);
     if (p.kind === 'attack' || p.kind === 'multi') {
@@ -58,9 +60,27 @@ const ENEMIES = [
 ];
 const BOSSES = [
   ['chrono-seraph', 'Chrono Seraph', 160, 'seraph', [A(18), B(18), M(8, 3), J(12)]],
-  ['eclipse-leviathan', 'Eclipse Leviathan', 220, 'orb', [M(9, 3), H(5), B(24), A(34)]],
-  ['zenith-archon', 'Zenith Archon', 300, 'seraph', [A(32), J(16), M(12, 3), B(28), H(6)]]
+  ['eclipse-leviathan', 'Eclipse Leviathan', 280, 'orb', [M(9, 3), H(5), B(24), A(34)]],
+  ['zenith-archon', 'Zenith Archon', 340, 'seraph', [A(32), J(16), M(12, 3), B(28), H(6)]]
 ];
+
+// Hold at the phase gate through multi-hits, Burn and chained shifts.
+export function loseHp(e, amount) {
+  e.hp = Math.max(e.phase === 1 ? e.maxHp / 2 : 0, e.hp - amount);
+}
+
+export function awaken(b, act) {
+  b.phase = 2;
+  b.corona = ['Hourglass Ascendant', 'Umbral Torrent', 'Solar Corona'][act - 1];
+  b.block += [10, 22, 56][act - 1];
+  b.strength += 2;
+  b.step = 0;
+  b.pattern = [M(4 + act * 2, act === 3 ? 3 : 2), J(4), A(12 + act * 4), H(3)];
+  const hp = [16, 30, 96][act - 1];
+  const pillar = () => ({ ...makeEnemy('glass-urchin'), id:'pylon', name:'Corona Pylon', shape:'pylon',
+    hp, maxHp:hp, pattern:[A(2 + act), B(6), M(2, 2)] });
+  return [pillar(), b, pillar()];
+}
 
 export function enemyPool() {
   return ENEMIES.map(e => ({ id: e[0], name: e[1], hp: e[2], shape: e[3], pattern: e[4] }));

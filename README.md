@@ -23,7 +23,7 @@ Run `node serve.ts`, then open `http://127.0.0.1:8080` in a desktop browser. No 
 
 ## The three orbits
 
-The hand shows effective values **before** you play. A gold ring label means the orbit already has a gem on the meridian; the gold number includes its active modifier. Damage on the card is per hit against the selected target, before block. The dotted arc shows the whole play against that target after block, including multi-hits and immediate Syzygies. It shows overkill and marks **LETHAL** only for a kill now, not a possible Burn tick next turn. A blue dome appears around the astronomer while block remains.
+The hand shows effective values **before** you play. A gold ring label means the orbit already has a gem on the meridian; the gold number includes its active modifier. Damage on the card is per hit against the selected target, before block. Hover or focus a card to see the whole play in the bottom help line, including block, multi-hits and immediate Syzygies. **LETHAL** means a kill now, not a possible Burn tick next turn or a boss phase change. A blue dome appears around the astronomer while block or Ward remains.
 
 | Orbit | Immediate card effect | Extra while on the meridian |
 | --- | --- | --- |
@@ -39,15 +39,19 @@ Try this on a fresh board: leave the socket at 6 and play one card of each ring 
 
 ## Expedition
 
-Three seeded, branching 15-floor acts lead to **Chrono Seraph (160 HP)**, **Eclipse Leviathan (220 HP)** and **Zenith Archon (300 HP)**. Only connected next rooms can be entered. Combat/elite victories award gold, one of three cards, and a relic. Star Forges offer 16 one-time run upgrades, including chosen-card forging; Observatory Merchants sell cards, relics, healing and removal. Twelve authored two-choice events reshape the run. Defeat and final victory have distinct ledgers and restart flows.
+Three seeded, branching 15-floor acts lead to **Chrono Seraph (160 HP)**, **Eclipse Leviathan (280 HP)** and **Zenith Archon (340 HP)**. Only connected next rooms can be entered. Combat/elite victories award gold, one of three cards, and a relic. Star Forges offer 16 one-time run upgrades, including chosen-card forging; Observatory Merchants sell cards, relics, healing and removal. Twelve authored two-choice events reshape the run. Defeat and final victory have distinct ledgers and restart flows.
 
-From floor seven onward, elite rooms field three constructs. **+Forge Preview** compares the printed base and forged stats without spending gold. Drafting grants the named version, not a free upgrade. The reward screen's separate **Star Etch** offer targets the exact deck card shown, preferring an unmodified Strike. The final ledger groups your cards by archetype, marks forged cards with a plus, and shows relics and defeated bosses.
+At half health each boss interrupts the attack, gains block and strength, and summons two **Corona Pylons**. Even a multi-hit or Burn cannot skip Phase II. A shift at end of turn can break the first phase before the enemy acts; the new wave telegraphs before attacking. Take down the pylons to reduce incoming damage or defeat the boss to collapse both at once.
+
+From floor five onward, elite rooms field three constructs. **+Forge Preview** compares the printed base and forged stats without spending gold. Drafting grants the named version, not a free upgrade. Click the anvil tile to cycle the **Star Etch** target, initially an unmodified Strike when available. The final ledger groups your cards by archetype, marks forged cards with a plus, and shows relics and defeated bosses.
+
+**Brass Mnemonic** copies five opening cards into discard as temporary Echoes. They are playable for that battle only and never inflate the permanent deck count. **A Second Shadow** lets you trade your starting Sextant for four maximum HP; you can claim it back from a later altar.
 
 Content is authored as 72 individual effect vectors across four 18-card archetypes, each with a stronger `+` version; 18 ordinary constructs plus 3 bosses; 28 individually functional relics; and 16 forge upgrades. No copyrighted game setting, character or borrowed commercial game identity is used.
 
 ## Constellation Fusion
 
-At a victory reward or Star Forge, select two owned, unfused cards on different rings. **Fuse** spends 40 gold and permanently trades those exact cards for a two-energy constellation. You must keep at least five cards. These three finished cards are outside the draft pool and cannot be etched or fused again.
+At a victory reward or Star Forge, click either socket to cycle owned materials. The second socket only offers cards on a different ring. **Fuse** spends 40 gold and permanently trades those exact cards for a two-energy constellation. You must keep at least five cards. These three finished cards are outside the draft pool and cannot be etched or fused again.
 
 | Rings | Result | Printed effects before relics and orbit bonuses |
 | --- | --- | --- |
@@ -55,7 +59,7 @@ At a victory reward or Star Forge, select two owned, unfused cards on different 
 | Zenith + Tide | Dawn Tide+ | 20 Zenith damage including the basic double, 14 block, draw 1 |
 | Eclipse + Tide | Lunar Veil+ | 14 damage to all, 12 block |
 
-The finished card applies its primary orbit's usual modifiers, then puts **both** tokens directly on gold. This triggers a pair or, with a third fresh gem waiting, a triple. The reward profile counts each card once by its primary orbit and separates ordinary upgrades from fusions.
+The finished card applies its primary orbit's usual modifiers, then puts **both** tokens directly on gold. This triggers a pair or, with a third fresh gem waiting, a triple. The star chart counts each card once by its primary orbit.
 
 **Run highlights:** MVP is the largest sum of direct hits from one card, excluding Syzygy and delayed Burn. Peak Syzygy sums hits on living enemies from a single alignment. Both use the combat impact numbers, before block and including overkill. Best Play compares actual HP damage taken against defeated bosses before healing, preferring the later boss on a tie.
 
@@ -67,7 +71,7 @@ Exactly eleven non-vendor files live under `game/`: HTML, nine domain ES modules
 
 `node --test tests/engine.test.mjs` covers content, both variants of every card, live power and damage previews, pile conservation, manual rotation/alignment, all intents, relics, upgrade target identity, events, map topology, victory/defeat and storage.
 
-`shots.json` lists four deterministic browser-rendered archive checkpoints. `?shot=combat|map|draft|summary&seed=20261212` loads a playable checkpoint without replacing your save; `forge` and `shop` are additional QA checkpoints. These are explicit authored review fixtures, **not evidence of a human-earned run**. They share the production engine, models, cards, actions and UI. The summary fixture's 2,840 score is calculated by the ordinary scoring formula, not drawn into a screenshot. Normal play starts from a clean 15-card expedition, without fixture rewards.
+`shots.json` lists four deterministic browser-rendered archive checkpoints. Use `?shot=combat&seed=20261212` or replace `combat` with `map`, `draft` or `finale`. The fourth opens the Solar Corona fight; `summary`, `forge` and `shop` are additional QA checkpoints. These are independently authored, playable review states, **not a recorded run**. They share the production engine, models, cards, actions and UI without touching your save. Normal play starts from a clean 15-card expedition.
 
 `node main.ts` packages the existing static files and canonical dossier into `MAKEFUN_OUTPUT_DIR` (or `/output`). No game code is generated by the entrypoint.
 

@@ -31,7 +31,7 @@ export const RELICS = [
   { id: 'clockwork-root', name: 'Clockwork Root', text: 'Recover 2 HP each turn.', key: 'turnHeal', value: 2 },
   { id: 'thorn-of-light', name: 'Thorn of Light', text: 'Frail applied lasts +1 turn.', key: 'frail', value: 1 },
   { id: 'aurora-vial', name: 'Aurora Vial', text: 'Gain 4 Ward each turn.', key: 'turnWard', value: 4 },
-  { id: 'brass-mnemonic', name: 'Brass Mnemonic', text: 'Raise hand limit by 2.', key: 'handLimit', value: 2 },
+  { id: 'brass-mnemonic', name: 'Brass Mnemonic', text: '+2 hand limit. Copy 5 opening cards into discard as temporary echoes.', key: 'handLimit', value: 2 },
   { id: 'world-axis', name: 'World Axis', text: 'Syzygy +10 damage and +1 draw.', key: 'combo', value: 10, extra: ['comboDraw', 1] }
 ];
 
@@ -59,7 +59,7 @@ export const EVENTS = [
   { name: 'Letters from Tomorrow', story: 'Your own handwriting marks a chart you have not drawn.', choices: [{ label: 'Study it: forge a card', forge: 1 }, { label: 'Burn it: heal 16 HP', heal: 16 }] },
   { name: 'The Tidal Archive', story: 'A drowned observatory remembers every star.', choices: [{ label: 'Retrieve Tidal Aegis', card: 'tidal-aegis' }, { label: 'Recover the purse: +40 gold', gold: 40 }] },
   { name: 'The Unwound Bell', story: 'Its last note waits inside a copper spring.', choices: [{ label: 'Rewind: heal 20 HP', heal: 20 }, { label: 'Keep its heart: relic, lose 8 HP', relic: true, hurt: 8 }] },
-  { name: 'A Second Shadow', story: 'Your shadow offers a bargain written in moonlight.', choices: [{ label: 'Accept Eclipse Prism', card: 'eclipse-prism' }, { label: 'Trade 10 HP for 65 gold', hurt: 10, gold: 65 }] },
+  { name: 'A Second Shadow', story: 'Your shadow offers a bargain written in moonlight.', choices: [{ label: 'Accept Eclipse Prism', card: 'eclipse-prism' }, { label: 'Trade Brass Sextant for +4 max HP', offer:'brass-sextant', hp:4 }] },
   { name: 'The Ivory Cartographer', story: 'A stranger charts the spaces between your choices.', choices: [{ label: 'Study: 20 gold, forge 2', gold: -20, forge: 2 }, { label: 'Share supper: heal 12 HP', heal: 12 }] },
   { name: 'The Sleeping Furnace', story: 'A sun no larger than a coin glows in its mouth.', choices: [{ label: 'Temper a card', forge: 1 }, { label: 'Take Solar Flare', card: 'solar-flare' }] },
   { name: 'The Lost Meridian', story: 'The road bends toward a star that should not exist.', choices: [{ label: 'Follow: relic, lose 12 HP', relic: true, hurt: 12 }, { label: 'Stay the course: +25 gold', gold: 25 }] },
